@@ -1805,19 +1805,22 @@ function exportProject() {
   const data = { app: APP_NAME, version: 1, model: viewer.modelInfo?.name, settings: S, hotspots: hotspots.toJSON(), tour: tour.keys, view: viewer.getView(), materials: matEd.serialize(), splits: matEd.splitRecords(), quests: quests.toJSON(), vehicles: walk.damage.marks, objects: props.toJSON() };
   saveFile(`${slug(viewer.modelInfo?.name)}-project.json`, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
 }
+async function applyProjectData(d) {
+  if (d.settings) applySettings(d.settings);
+  if (Array.isArray(d.hotspots)) hotspots.set(d.hotspots);
+  if (Array.isArray(d.tour)) tour.set(d.tour);
+  if (d.view) viewer.flyTo(d.view, 0.8);
+  if (d.splits && viewer.model) { matEd.restoreSplits(d.splits); matEd.assignKeys(); }
+  if (d.quests) quests.load(d.quests);
+  if (d.materials && viewer.model) await matEd.load(d.materials, { replace: true });
+  if (Array.isArray(d.objects) && viewer.model) props.restore(d.objects);
+  if (d.vehicles?.add && d.vehicles?.remove) { walk.damage.marks = d.vehicles; if (modelKey) persistNow(); }
+  refresh(); persistSoon();
+}
 async function importProject(file) {
   try {
     const d = JSON.parse(await file.text());
-    if (d.settings) applySettings(d.settings);
-    if (Array.isArray(d.hotspots)) hotspots.set(d.hotspots);
-    if (Array.isArray(d.tour)) tour.set(d.tour);
-    if (d.view) viewer.flyTo(d.view, 0.8);
-    if (d.splits && viewer.model) { matEd.restoreSplits(d.splits); matEd.assignKeys(); }
-    if (d.quests) quests.load(d.quests);
-    if (d.materials && viewer.model) await matEd.load(d.materials, { replace: true });
-    if (Array.isArray(d.objects) && viewer.model) props.restore(d.objects);
-    if (d.vehicles?.add && d.vehicles?.remove) { walk.damage.marks = d.vehicles; if (modelKey) persistNow(); } // used the next time the model is opened
-    refresh(); persistSoon();
+    await applyProjectData(d);
     toast(`Project loaded${d.model ? ' from ' + d.model : ''}.`);
   } catch (e) { toast(`That file is not a ${APP_NAME} project.`, 'error'); }
 }
@@ -1906,7 +1909,11 @@ async function handleFiles(list, opts = {}) {
     // Objects that come with the scene are put in once; after that the saved list is the truth (so removing one sticks).
     sceneObjs = !!opts.objects;
     props.restore(opts.objects && !saved?.sceneObjs ? (saved?.objs || []).concat(opts.objects) : saved?.objs || []);
-    if (saved?.view) viewer.flyTo(saved.view, 0); else { S.cam.focal = 28; viewer.applyFocal(); viewer.fitView(true); }
+    if (opts.project) {
+      loading.set('Loading project', 0.94);
+      const d = typeof opts.project === 'string' ? await (await fetch(opts.project)).json() : opts.project;
+      await applyProjectData(d);
+    } else if (saved?.view) viewer.flyTo(saved.view, 0); else { S.cam.focal = 28; viewer.applyFocal(); viewer.fitView(true); }
     if (opts.site && !Number.isFinite(S.site.lat)) Object.assign(S.site, opts.site);
     // The globe swings to the site and dives; as it gets close the building takes over, flying down from high above.
     if (globe.running) {
@@ -2720,7 +2727,7 @@ setInterval(() => { if (activeTab === 'scene') updatePerf(); }, 1000);
 // ---------- Default model ----------
 // With nothing else open, the demo building opens for everyone (add ?blank to the address to start empty).
 {
-  const DEFAULT = { url: './models/default.glb', name: '47 Wakefield Road.glb', site: { lat: -36.955, lon: 174.81, name: 'Favona, Auckland' },
+  const DEFAULT = { url: './models/default.glb', project: './projects/wakefield-road-project.json', name: '47 Wakefield Road.glb', site: { lat: -36.955, lon: 174.81, name: 'Favona, Auckland' },
     // The scene's own parked cars, kept as separate files so they can be driven: where each one stands.
     // People in the scene who give out quests (Tour › NPCs).
     npcs: [
@@ -2734,9 +2741,12 @@ setInterval(() => { if (activeTab === 'scene') updatePerf(); }, 1000);
     setTimeout(async () => {
       if (viewer.model) return; // something was opened (or dropped) already
       try {
-        const buf = await fetchGLB(DEFAULT.url, (f) => loading.set('Downloading the building', 0.02 + f * 0.4));
-        if (!viewer.model) await handleFiles([new File([buf], DEFAULT.name, { type: 'model/gltf-binary' })], { site: DEFAULT.site, objects: DEFAULT.objects, npcs: DEFAULT.npcs });
-      } catch (e) { console.warn('Default model unavailable', e); globe.stop(); loading.hide(); }
+        const buf = await fetchGLB(DEFAULT.url, (f) => loading.set('Downloading the building', 0.02 + f * 0.35));
+        if (viewer.model) return;
+        const boot = { site: DEFAULT.site, objects: DEFAULT.objects, npcs: DEFAULT.npcs };
+        if (!q.has('noproject') && DEFAULT.project) boot.project = DEFAULT.project;
+        await handleFiles([new File([buf], DEFAULT.name, { type: 'model/gltf-binary' })], boot);
+      } catch (e) { console.warn('Default demo unavailable', e); globe.stop(); loading.hide(); }
     }, 0);
   }
 }
