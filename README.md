@@ -79,3 +79,5 @@ Third-party models, textures, HDRIs, and audio in `app/` are under their respect
 |---|---|
 | **[NeoGeo27](https://github.com/NeoGeo27)** | Project & product |
 | **[Grok Build](https://grok.com/build)** | Development environment |
+
+The repository sidebar lists people whose commits on `main` use a [GitHub-linked author email](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address).
