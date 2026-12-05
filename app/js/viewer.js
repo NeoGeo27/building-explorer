@@ -1404,7 +1404,12 @@ export class Viewer extends EventTarget {
   // seen from below the puddles' surface, at reduced size, and the wet materials look their reflection up in it.
   // One level plane per frame, at the height of the puddled ground in view. Only while such puddles are in view.
   // Not on the Fast quality setting (which the app also steps down to by itself when frames run slow).
+  // Phones keep a Vercel-era still stack (GTAO + bloom + SMAA). SSR, bounced light, refine, puddle mirrors
+  // and PCSS penumbra are desktop-only — they are why Balanced/High felt far heavier than the older build.
+  phoneStillLite() { return !!this.isPhone; }
+
   mirrorAllowed() {
+    if (this.phoneStillLite()) return false;
     return this.S.cam.quality !== 'performance' && this.camera.isPerspectiveCamera && !this.renderPass?.overrideMaterial;
   }
   renderMirror(light = false) {
@@ -1612,7 +1617,7 @@ export class Viewer extends EventTarget {
   // High quality only: a reflection costs a second march of the depth buffer, and it is the one effect here
   // that a middle-of-the-road machine would feel.
   applySSR() {
-    const on = !!this.S.fx.ssr && this.S.cam.quality === 'high' && !this.motionMode;
+    const on = !this.phoneStillLite() && !!this.S.fx.ssr && this.S.cam.quality === 'high' && !this.motionMode;
     this.ssr.enabled = on;
     if (on) this.renderPass.wantDepth = true;
     this.applyBleed();
@@ -1622,13 +1627,13 @@ export class Viewer extends EventTarget {
   // Same bargain as the reflections: it reads the depth picture, it is dithered, and it is worth its cost only
   // on a still frame where the dither averages out.
   applyBleed() {
-    const on = !!this.S.fx.bleed && this.S.cam.quality === 'high' && !this.motionMode;
+    const on = !this.phoneStillLite() && !!this.S.fx.bleed && this.S.cam.quality === 'high' && !this.motionMode;
     this.bleed.enabled = on;
     if (on) this.renderPass.wantDepth = true;
   }
 
   applyShafts() {
-    const on = !!this.S.fx.shafts && this.S.cam.quality !== 'performance' && !this.motionMode;
+    const on = !this.phoneStillLite() && !!this.S.fx.shafts && this.S.cam.quality !== 'performance' && !this.motionMode;
     this.shafts.enabled = on;
     if (on) this.renderPass.wantDepth = true;
   }
@@ -1637,7 +1642,8 @@ export class Viewer extends EventTarget {
   // depth range ÷ the width the map covers.
   applyPenumbra() {
     const s = this.S.sun.penumbra ?? 2, cam = this.sun.shadow.camera;
-    const on = s > 0 && this.S.cam.quality === 'high'; // High only: about 30 shadow-map reads per pixel instead of 9
+    // High only (desktop): about 30 shadow-map reads per pixel instead of 9. Phones stay on plain soft PCF.
+    const on = s > 0 && this.S.cam.quality === 'high' && !this.phoneStillLite();
     this.sun.shadow.radius = on ? -(0.00465 * s * (cam.far - cam.near)) / Math.max(1e-3, cam.right - cam.left) : 1;
     this.requestRender(2);
   }
@@ -1647,7 +1653,7 @@ export class Viewer extends EventTarget {
     this.applyAO();
     this.bloom.enabled = F.bloom && F.bloomStrength > 0;
     this.bloom.strength = F.bloomStrength; this.bloom.radius = F.bloomRadius; this.bloom.threshold = F.bloomThreshold;
-    this.bokeh.enabled = F.dof && !this.motionMode;
+    this.bokeh.enabled = F.dof && !this.motionMode && !this.phoneStillLite();
     this.applyShafts(); this.applySSR();
     this.bokeh.uniforms.focus.value = F.focus;
     this.bokeh.uniforms.blurNear.value = F.dofNear ?? 0.4; this.bokeh.uniforms.blurFar.value = F.dofFar ?? 0.5;
@@ -1679,7 +1685,7 @@ export class Viewer extends EventTarget {
 
   // Beyond this the picture stops changing in any way anyone can see, and the GPU should go back to sleep.
   accumWant() {
-    if (!this.S.fx.refine || !this.accum) return 0;
+    if (this.phoneStillLite() || !this.S.fx.refine || !this.accum) return 0;
     const q = this.S.cam.quality;
     return q === 'high' ? 48 : q === 'balanced' ? 24 : 12;
   }
@@ -1714,7 +1720,10 @@ export class Viewer extends EventTarget {
 
   applyQuality() {
     const q = this.S.cam.quality;
-    const res = q === 'high' ? this.S.sun.shadowRes : q === 'balanced' ? 2048 : 1024;
+    // Phones cap the sun shadow map: 4096+ is a large depth target and was never needed for the older light stack.
+    const res = this.phoneStillLite()
+      ? (q === 'performance' ? 1024 : 2048)
+      : (q === 'high' ? this.S.sun.shadowRes : q === 'balanced' ? 2048 : 1024);
     if (this.sun.shadow.mapSize.x !== res) {
       this.sun.shadow.mapSize.set(res, res);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }

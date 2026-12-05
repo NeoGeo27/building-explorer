@@ -112,10 +112,12 @@ function applyPhoneLiteSettings() {
   S.fx.birds = false;
   S.fx.birdCount = 0;
   S.fx.grass = false;
+  // Still-frame stack matches the older lighter build: GTAO + bloom + SMAA only (viewer also hard-gates these).
   S.fx.ssr = false;
   S.fx.bleed = false;
   S.fx.shafts = false;
   S.fx.dof = false;
+  S.fx.refine = false;
   S.scene.portals = false;
   S.scene.autoPBR = false;
 }
@@ -389,6 +391,7 @@ function applyPhoneLiteRuntime() {
   viewer.autoScale = false;
   if (viewer.dyn) { viewer.dyn.scale = 1; viewer.dyn.slow = 0; }
   viewer.applyQuality();
+  viewer.applyFX();
   viewer.applyGlass();
   viewer.portals?.sync?.();
   viewer.requestRender();
@@ -803,7 +806,7 @@ function paneScene(p) {
   s = section(p, 'System', { open: false, note: 'live' });
   segmented(s, { label: 'Render quality', value: S.cam.quality,
     hint: viewer.isPhone
-      ? 'How much work goes into each still frame. On phones, heavy passes always switch off while you orbit or walk (so High does not keep every effect on while moving). Navigation resolution stays at 100% by default.'
+      ? 'Fast / Balanced / High change resolution, AO samples and shadows. On phones the still picture stays on the lighter stack (ambient occlusion, bloom, smooth edges) — no screen reflections, bounced light, or progressive refine. Heavy passes always drop while you move. Navigation resolution stays at 100% by default.'
       : 'How much work goes into each frame. High keeps ambient occlusion, reflections, bounced light and bloom running even while you walk or swing the view around, rather than switching them off the moment anything moves; Balanced and Fast drop to a lighter pipeline while the view moves and bring the full picture back when it settles. This belongs to this device and is remembered here, not saved with the model.',
     options: [['performance', 'Fast'], ['balanced', 'Balanced'], ['high', 'High']],
     onChange: (v) => { S.cam.quality = v; lsSet(storeKey('quality'), v); viewer.applyQuality(); persistSoon(); } });
