@@ -1,35 +1,81 @@
 # 3Dbuildings.ai Explorer
 
-Browser-based 3D building viewer: open GLB/IFC/OBJ and related formats, adjust lighting and materials, walk or drive through the model, section and measure, capture screenshots. Static files only — no server-side app, no accounts.
+**A browser-based 3D building explorer** — open architectural models in the browser, relight and edit materials, walk or drive the site, section and measure, and capture presentation views. Static WebGL; no backend, no login.
+
+**[→ Live demo](https://neogeo27.github.io/building-explorer/app/index.html)** · [Repository](https://github.com/NeoGeo27/building-explorer)
+
+---
+
+## Live demo
+
+The hosted build opens on **47 Wakefield Road, Favona (Auckland)** with a saved project (lighting, materials, camera, and scene setup) applied automatically.
+
+| Link | What it does |
+|------|----------------|
+| [Open demo](https://neogeo27.github.io/building-explorer/app/index.html) | Default building + bundled project |
+| [`?blank`](https://neogeo27.github.io/building-explorer/app/index.html?blank) | Empty stage — upload your own model |
+| [`?noproject`](https://neogeo27.github.io/building-explorer/app/index.html?noproject) | Default model only, no saved project JSON |
+
+**Tip:** After the loading sequence, press **Enter** when the globe view asks to continue the fly-in.
+
+**Requirements:** WebGL 2 (Chrome, Edge, or Firefox recommended). First load pulls **three.js** from jsDelivr.
+
+---
+
+## Capabilities
+
+- **Formats** — GLB/GLTF (Draco, KTX2, Meshopt), IFC, FBX, OBJ, DAE, STL, PLY, and zip bundles
+- **Lighting** — Physical sky, HDR environment, sun position, window daylight, post-processing (AO, bloom, SSR, and more)
+- **Materials** — In-browser PBR editor, presets, splits, and project save/restore
+- **Navigation** — Orbit, walk mode, minimap, tours, driveable vehicles where placed
+- **Production** — Section cuts, measure, hotspots, high-resolution screenshots
+- **Deploy** — Pure static files; served from `app/` on any static host
+
+---
 
 ## Run locally
 
-Serve the `app/` folder over HTTP (required for ES modules and model loading).
+ES modules and `fetch` require **HTTP** (not `file://`).
 
 ```bash
 cd app
 python -m http.server 8765 --bind 127.0.0.1
 ```
 
-Open [http://127.0.0.1:8765/index.html](http://127.0.0.1:8765/index.html) (from `app/`, or open the repo-root `index.html` which redirects to `app/`).
+Open **http://127.0.0.1:8765/index.html**
 
-For a static host (e.g. GitHub Pages), enable Pages from the `main` branch at repo root; the demo URL is `https://<user>.github.io/<repo>/app/index.html` (or use the root `index.html` redirect).
+From the repo root you can also open **`index.html`**, which redirects into `app/`.
 
-Optional query: `?blank` for an empty stage without the default model.
+---
 
-## Requirements
+## Repository layout
 
-- A current desktop browser with WebGL 2 (Chrome, Edge, or Firefox recommended)
-- Network access for three.js (loaded from jsDelivr on first visit)
+| Path | Purpose |
+|------|---------|
+| `app/` | Deploy root — HTML, modules, assets |
+| `app/js/` | Application (ES modules) |
+| `app/models/` | Building and library GLBs |
+| `app/projects/` | Bundled demo project JSON |
 
-## Layout
+---
 
-| Path | Contents |
-|------|----------|
-| `app/` | Everything served to the browser |
-| `app/js/` | ES module application code |
-| `app/models/` | Default and library models |
+## Tech
 
-## Licence
+- **three.js** 0.170 (CDN, import map + SRI)
+- **WebGL 2** renderer with quality tiers and refine pass
+- **No build step** for the app itself
 
-Third-party models, textures, and environment maps in `app/` carry their own licences; credits appear in the app where required. See in-app help and asset listings for details.
+---
+
+## Licence & assets
+
+Third-party models, textures, HDRIs, and audio in `app/` are under their respective licences (CC0, CC-BY, and others). Credits appear in the in-app help and object listings. Some assets may carry non-commercial or attribution requirements — check before commercial use.
+
+---
+
+## Contributors
+
+| | |
+|---|---|
+| **[NeoGeo27](https://github.com/NeoGeo27)** | Project & product |
+| **[Grok Build](https://grok.com/build)** | Development environment |
