@@ -1,7 +1,7 @@
 {
   "app": "3Dbuildings.ai Explorer",
   "version": 1,
-  "model": "47 Wakefield Road",
+  "model": "Demo building",
   "settings": {
     "env": {
       "mode": "sky",
@@ -18,9 +18,9 @@
       "grounded": 18
     },
     "site": {
-      "lat": -36.955,
-      "lon": 174.81,
-      "name": "Favona, Auckland",
+      "lat": -36.85,
+      "lon": 174.76,
+      "name": "Auckland",
       "body": "earth"
     },
     "sun": {

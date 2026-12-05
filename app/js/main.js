@@ -2727,7 +2727,7 @@ setInterval(() => { if (activeTab === 'scene') updatePerf(); }, 1000);
 // ---------- Default model ----------
 // With nothing else open, the demo building opens for everyone (add ?blank to the address to start empty).
 {
-  const DEFAULT = { url: './models/default.glb', project: './projects/wakefield-road-project.json', name: '47 Wakefield Road.glb', site: { lat: -36.955, lon: 174.81, name: 'Favona, Auckland' },
+  const DEFAULT = { url: './models/default.glb', project: './projects/demo-project.json', name: 'default.glb', site: { lat: -36.85, lon: 174.76, name: 'Auckland' },
     // The scene's own parked cars, kept as separate files so they can be driven: where each one stands.
     // People in the scene who give out quests (Tour › NPCs).
     npcs: [

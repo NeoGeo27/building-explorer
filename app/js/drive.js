@@ -27,7 +27,7 @@ const SPEC = {
   // the nose is +z like the Subaru's.
   'vehicle-hiace-2005': { top: 34, accel: 3.6, front: 1, seat: 'right', drive: 'rwd', tail: { y: 0.95, x: 0.7 }, pipes: [[0.42, 0.3]] },
   'vehicle-wagon-1994': { top: 33, accel: 4.2, front: 1, seat: 'left', drive: 'rwd', tail: { y: 0.82, x: 0.72 }, pipes: [[0.45, 0.28]] },
-  // The Wakefield Road scene's own cars (right-hand drive).
+  // The demo building's scene cars (right-hand drive).
   'scene-tesla': { top: 44, accel: 8, front: 1, seat: 'right', drive: 'awd', electric: true, tail: { y: 0.84, x: 0.62 }, pipes: [] },
   'scene-suv': { top: 32, accel: 4.2, front: -1, seat: 'right', drive: 'awd', tail: { y: 1.02, x: 0.78 }, pipes: [[0.45, 0.32]] },
   'scene-jeep': { top: 28, accel: 3.8, front: -1, seat: 'right', drive: 'awd', tail: { y: 0.98, x: 0.7 }, pipes: [[0.4, 0.36]] },

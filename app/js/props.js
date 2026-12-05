@@ -39,11 +39,10 @@ export const LIBRARY = [
   { id: 'tacoma-trd-2024', name: 'Toyota Tacoma TRD', kind: 'car', group: 'utility', note: 'Double-cab pickup \u00b7 5.4 m \u00b7 detailed, with an interior', file: './models/tacoma_trd_2024.glb', thumb: './models/tacoma_trd_2024.png',
     restricted: 'Source not stated, and the vehicle is a recognisable production model: check your rights before you publish.', credit: { title: 'Toyota Tacoma TRD 2024 (archviz)' } },
   // A living thing: it stays where it is put only as a home, and wanders from there (birds.js walks it).
-  // The four cars parked in the 47 Wakefield Road scene, taken out of the building file (tools/scene/build.mjs)
-  // with their wheels separated, so they stand where they were and can be driven.
+  // Four cars from the demo building, taken out of the building file with wheels separated so they can be driven.
   ...[['scene-tesla', 'Electric Saloon', 'Quiet and quick · 4.5 m'], ['scene-suv', 'SUV', 'Family four-wheel drive · 4.7 m'], ['scene-jeep', 'Small Jeep', 'Short off-roader · 4.2 m'], ['scene-ford', 'Hatchback', 'Everyday runabout · 4.5 m']].map(([id, name, note]) => ({
     id, name, kind: 'car', note, file: `./models/${id.replace('-', '_')}.glb`, thumb: `./models/${id.replace('-', '_')}.png`,
-    credit: { title: '47 Wakefield Road Favona Development', author: 'MyStudioNZ', url: 'https://sketchfab.com/3d-models/47-wakefield-road-favona-development-ee721d8d021445d1a975c9cc1512dd0c', license: 'CC BY 4.0', licenseUrl: CC_BY } })),
+    credit: { title: 'Residential development (archviz)', author: 'MyStudioNZ', url: 'https://sketchfab.com/MyStudioNZ', license: 'CC BY 4.0', licenseUrl: CC_BY } })),
   // The same bird at the size of a small car: walk up to it and press E to ride it.
   { id: 'giant-kiwi', name: 'Giant Kiwi', kind: 'mount', height: 1.9, note: 'A kiwi the size of a car · 1.9 m tall · ride it', file: './models/bird_kiwi.glb', thumb: './models/bird_kiwi.png',
     credit: { title: 'Low Poly Kiwi Run', author: 'naomimoore', url: 'https://sketchfab.com/3d-models/low-poly-kiwi-run-c76188eb5b954ef3b88293ab21b9093d', license: 'CC BY 4.0', licenseUrl: CC_BY } },

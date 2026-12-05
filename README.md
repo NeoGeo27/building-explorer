@@ -8,7 +8,7 @@
 
 ## Live demo
 
-The hosted build opens on **47 Wakefield Road, Favona (Auckland)** with a saved project (lighting, materials, camera, and scene setup) applied automatically.
+The hosted build opens on a **bundled residential demo model** with a saved project (lighting, materials, camera, and scene setup) applied automatically.
 
 | Link | What it does |
 |------|----------------|
@@ -55,7 +55,7 @@ From the repo root you can also open **`index.html`**, which redirects into `app
 | `app/` | Deploy root — HTML, modules, assets |
 | `app/js/` | Application (ES modules) |
 | `app/models/` | Building and library GLBs |
-| `app/projects/` | Bundled demo project JSON |
+| `app/projects/demo-project.json` | Bundled demo project (lighting, materials, view) |
 
 ---
 
