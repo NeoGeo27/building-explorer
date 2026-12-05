@@ -19,7 +19,9 @@ function keepDepth(meshes, budget) {
   return best;
 }
 
-export function mergeStatic(root, { minCount = 2 } = {}) {
+// flat: true — merge only by material inside each top-level group (phone lite). Keeps far fewer draw calls;
+// the Outliner loses nested part structure for merged chunks.
+export function mergeStatic(root, { minCount = 2, flat = false } = {}) {
   root.updateMatrixWorld(true);
   // Merge inside each top-level group so the outliner keeps meaningful parts.
   let content = root;
@@ -47,8 +49,8 @@ export function mergeStatic(root, { minCount = 2 } = {}) {
     });
   }
   const mats = new Set(eligible.map(([o]) => o.material.uuid));
-  const depth = keepDepth(eligible.map(([o, g, c]) => [o, c.map((x) => x.uuid)]), Math.max(220, mats.size * 3));
-  // Where a merged mesh goes: the group its parts shared, as deep as the budget allows.
+  const depth = flat ? 0 : keepDepth(eligible.map(([o, g, c]) => [o, c.map((x) => x.uuid)]), Math.max(220, mats.size * 3));
+  // Where a merged mesh goes: the group its parts shared, as deep as the budget allows (or the top group when flat).
   const hostOf = (g, chain) => (depth && chain.length ? chain[Math.min(depth, chain.length) - 1] : g);
 
   for (const g of targets) {

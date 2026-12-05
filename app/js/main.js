@@ -97,6 +97,24 @@ const deviceQuality = (() => {
 })();
 const userChoseQuality = () => !!lsGet(storeKey('quality'));
 S.cam.quality = deviceQuality();
+
+// Phone lite: match the lighter cold-start of older builds — fast glass, no staged demo extras, fewer live systems.
+// Desktop keeps the full feature set. Settings-only; runtime modules (people/birds/grass) sync in applyPhoneLiteRuntime.
+function applyPhoneLiteSettings() {
+  if (!viewer.isPhone) return;
+  S.cam.glass = 'fast';
+  S.fx.birds = false;
+  S.fx.birdCount = 0;
+  S.fx.grass = false;
+  S.fx.ssr = false;
+  S.fx.bleed = false;
+  S.fx.shafts = false;
+  S.fx.dof = false;
+  S.scene.portals = false;
+  S.scene.autoPBR = false;
+}
+applyPhoneLiteSettings();
+
 // Still slow after the start (frames take too long for several seconds): one step lighter, once per step.
 viewer.addEventListener('slow', () => {
   if (userChoseQuality()) return;
@@ -168,6 +186,7 @@ function applySettings(saved) {
   mergeDeep(def, saved);
   for (const k of Object.keys(def)) { if (typeof def[k] === 'object') Object.assign(S[k], def[k]); else S[k] = def[k]; }
   S.cam.quality = deviceQuality(); // this device's quality, whatever the model was saved with
+  applyPhoneLiteSettings(); // phone keeps lite overrides even if a saved/desktop project asked for more
   viewer.applyAll(); viewer.applySection(); viewer.applyInteriorLights(); viewer.applyFog();
   weather.set(S.scene.weather, S.scene.dust);
   syncHud();
@@ -354,9 +373,21 @@ const weather = new Weather(viewer); window.__weather = weather;
 weather.sound = () => walk.sound;
 weather.occluders = () => props.items.filter((i) => i.asset.kind === 'car').map((i) => i.node);
 const grass = new Grass(viewer);
+function applyPhoneLiteRuntime() {
+  if (!viewer.isPhone) return;
+  applyPhoneLiteSettings();
+  walk.people.setEnabled(false);
+  birds.setEnabled(false);
+  birds.setCount(0);
+  grass.setEnabled(false);
+  viewer.applyGlass();
+  viewer.portals?.sync?.();
+  viewer.requestRender();
+}
 const levels = new Levels(viewer); window.__levels = levels;
 const birds = new Birds(viewer, walk); window.__birds = birds;
 birds.setProps(props);
+applyPhoneLiteRuntime();
 const cats = new Cats(viewer, walk); window.__cats = cats;
 cats.setProps(props);
 const sunfx = new SunFX(viewer); window.__sunfx = sunfx;
@@ -1816,8 +1847,10 @@ async function applyProjectData(d) {
   if (d.splits && viewer.model) { matEd.restoreSplits(d.splits); matEd.assignKeys(); }
   if (d.quests) quests.load(d.quests);
   if (d.materials && viewer.model) await matEd.load(d.materials, { replace: true });
-  if (Array.isArray(d.objects) && viewer.model) props.restore(d.objects);
+  // Phones skip staged prop lists from projects; desktop restores them.
+  if (Array.isArray(d.objects) && viewer.model && !viewer.isPhone) props.restore(d.objects);
   if (d.vehicles?.add && d.vehicles?.remove) { walk.damage.marks = d.vehicles; if (modelKey) persistNow(); }
+  applyPhoneLiteRuntime();
   refresh(); persistSoon();
 }
 async function importProject(file) {
@@ -1876,7 +1909,11 @@ async function handleFiles(list, opts = {}) {
     tagPlants(res.object, { unit: res.unit, upZ: res.upZ }); // walk and drive through trees and shrubs
     // Phones: skip opening tags so the whole building can merge (doors stay fixed). Desktop keeps openable doors.
     if (!viewer.isPhone) tagOpenings(res.object);
-    if (!res.animations.length && meshCount > 300) { loading.set('Combining parts to speed up drawing', 0.9); await new Promise((r) => setTimeout(r, 20)); mergeInfo = mergeStatic(res.object); }
+    if (!res.animations.length && meshCount > 300) {
+      loading.set('Combining parts to speed up drawing', 0.9);
+      await new Promise((r) => setTimeout(r, 20));
+      mergeInfo = mergeStatic(res.object, { flat: !!viewer.isPhone });
+    }
     loading.set('Preparing materials and shadows', 0.92);
     await new Promise((r) => setTimeout(r, 20));
     if (persistTimer) persistNow(); // finish saving the previous model before switching
@@ -1900,10 +1937,11 @@ async function handleFiles(list, opts = {}) {
       openings.releaseStaticsForMerge();
       loading.set('Combining frames for speed', 0.925);
       await new Promise((r) => setTimeout(r, 20));
-      const absorbed = mergeStatic(viewer.model || res.object);
+      const absorbed = mergeStatic(viewer.model || res.object, { flat: !!viewer.isPhone });
       if (mergeInfo && absorbed) mergeInfo = { before: mergeInfo.before, after: absorbed.after, depth: absorbed.depth };
       else if (absorbed) mergeInfo = absorbed;
     }
+    applyPhoneLiteRuntime();
     // Relief, roughness, metals, sheen and scattering the file did not carry (Materials › Enhance materials).
     autoPbr.forget();
     if (S.scene.autoPBR !== false) {
@@ -1922,10 +1960,11 @@ async function handleFiles(list, opts = {}) {
     // Objects that come with the scene are put in once; after that the saved list is the truth (so removing one sticks).
     sceneObjs = !!opts.objects;
     props.restore(opts.objects && !saved?.sceneObjs ? (saved?.objs || []).concat(opts.objects) : saved?.objs || []);
-    if (opts.project) {
+    if (opts.project && !viewer.isPhone) {
       loading.set('Loading project', 0.94);
       const d = typeof opts.project === 'string' ? await (await fetch(opts.project)).json() : opts.project;
       await applyProjectData(d);
+      applyPhoneLiteRuntime();
     } else if (saved?.view) viewer.flyTo(saved.view, 0); else { S.cam.focal = 28; viewer.applyFocal(); viewer.fitView(true); }
     if (opts.site && !Number.isFinite(S.site.lat)) Object.assign(S.site, opts.site);
     // The globe swings to the site and dives; as it gets close the building takes over, flying down from high above.
@@ -2756,8 +2795,13 @@ setInterval(() => { if (activeTab === 'scene') updatePerf(); }, 1000);
       try {
         const buf = await fetchGLB(DEFAULT.url, (f) => loading.set('Downloading the building', 0.02 + f * 0.35));
         if (viewer.model) return;
-        const boot = { site: DEFAULT.site, objects: DEFAULT.objects, npcs: DEFAULT.npcs };
-        if (!q.has('noproject') && DEFAULT.project) boot.project = DEFAULT.project;
+        // Phones: model + site only (lite). Desktop: staged project, parked cars, NPCs.
+        const boot = { site: DEFAULT.site };
+        if (!viewer.isPhone) {
+          boot.objects = DEFAULT.objects;
+          boot.npcs = DEFAULT.npcs;
+          if (!q.has('noproject') && DEFAULT.project) boot.project = DEFAULT.project;
+        }
         await handleFiles([new File([buf], DEFAULT.name, { type: 'model/gltf-binary' })], boot);
       } catch (e) { console.warn('Default demo unavailable', e); globe.stop(); loading.hide(); }
     }, 0);
