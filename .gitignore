@@ -1,0 +1,16 @@
+# Local-only dev wrapper (optional; index.html is now a full document)
+app/local.html
+
+# Internal handover — legacy names, migration notes, personal context (do not publish)
+handover/
+eureka-explorer-migration.md
+eureka-explorer-handover-app.zip
+eureka-explorer-handover-docs.zip
+
+# Dependencies
+node_modules/
+
+# Optional: keep agent-only rules local (public repo stays product-only)
+.cursor/
+AGENTS.md
+RELEASE-CHECK.md
