@@ -1231,6 +1231,11 @@ export class Viewer extends EventTarget {
 
   pixelRatio() {
     const q = this.S.cam.quality, d = window.devicePixelRatio || 1;
+    // Phones keep full (1×) resolution on Fast/Balanced by default; High may use a bit more device pixels.
+    if (this.isPhone) {
+      const base = q === 'high' ? Math.min(d, 1.5) : Math.min(d, 1);
+      return Math.max(0.5, base);
+    }
     const base = q === 'high' ? Math.min(d, 1.5) : q === 'balanced' ? Math.min(d, 1) : Math.min(d, 1) * 0.75;
     return Math.max(0.5, base);
   }
@@ -1293,8 +1298,8 @@ export class Viewer extends EventTarget {
     // On High the still-image passes stay on through walking, orbiting and pivoting, instead of switching off
     // the moment the view moves. It costs frames, which is why it is High only: stepping down to Balanced
     // puts the light path back. holdEffects does the same for a tour played for its looks.
-    // Phones never hold: always drop to the light navigation path while moving (same as older lighter builds).
-    const hold = !this.isPhone && (this.holdEffects || this.S.cam.quality === 'high');
+    // Phones: High never holds while moving (orbit stays on the light path); only an explicit holdEffects can.
+    const hold = this.isPhone ? !!this.holdEffects : (this.holdEffects || this.S.cam.quality === 'high');
     const moving = camMoving && !hold;
     if (moving !== !!this.motionMode) this.setMotionMode(moving);
     const need = this.renderFrames > 0 || this.animating.size > 0 || this.mixers.length > 0

@@ -87,24 +87,27 @@ const S = viewer.S;
 const deviceQuality = (() => {
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
   viewer.isPhone = phone;
-  // Phones stay on Fast even if an older visit saved High — High keeps every effect on while moving.
-  if (phone) return () => 'performance';
   let chosen = lsGet(storeKey('quality'));
   if (['high', 'balanced', 'performance'].includes(chosen)) return () => chosen;
   let gpu = ''; try { const gl = viewer.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); gpu = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; } catch (e) { /* unknown */ }
   const weakGpu = /Intel|UHD|Iris|Radeon\(TM\)\s*Graphics|Radeon Graphics|Vega \d|Mali|Adreno|PowerVR|SwiftShader|llvmpipe/i.test(gpu) && !/NVIDIA|GeForce|RTX|Radeon\s*(RX|Pro)|Apple M\d/i.test(gpu);
   const smallCpu = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency || 8) <= 4;
-  const q = weakGpu || smallCpu ? 'balanced' : 'high';
+  // Phones default to Fast; High/Balanced remain choosable in System. On phones, High still drops heavy
+  // passes while the camera moves (see viewer loop) so orbiting stays usable.
+  const q = phone ? 'performance' : weakGpu || smallCpu ? 'balanced' : 'high';
   return () => deviceQuality.next || q; // next: a step down taken this visit
 })();
-const userChoseQuality = () => !viewer.isPhone && !!lsGet(storeKey('quality'));
+const userChoseQuality = () => !!lsGet(storeKey('quality'));
 S.cam.quality = deviceQuality();
+if (viewer.isPhone) {
+  viewer.autoScale = false; // keep navigation resolution at 100% unless the user resets after a manual change
+  if (viewer.dyn) { viewer.dyn.scale = 1; viewer.dyn.slow = 0; }
+}
 
 // Phone lite: match the lighter cold-start of older builds — fast glass, no staged demo extras, fewer live systems.
-// Desktop keeps the full feature set. Settings-only; runtime modules (people/birds/grass) sync in applyPhoneLiteRuntime.
+// Desktop keeps the full feature set. Does not override the user's Render quality choice.
 function applyPhoneLiteSettings() {
   if (!viewer.isPhone) return;
-  S.cam.quality = 'performance';
   S.cam.glass = 'fast';
   S.fx.birds = false;
   S.fx.birdCount = 0;
@@ -113,7 +116,6 @@ function applyPhoneLiteSettings() {
   S.fx.bleed = false;
   S.fx.shafts = false;
   S.fx.dof = false;
-  S.fx.tourFX = false;
   S.scene.portals = false;
   S.scene.autoPBR = false;
 }
@@ -121,7 +123,7 @@ applyPhoneLiteSettings();
 
 // Still slow after the start (frames take too long for several seconds): one step lighter, once per step.
 viewer.addEventListener('slow', () => {
-  if (viewer.isPhone || userChoseQuality()) return;
+  if (userChoseQuality()) return;
   const next = { high: 'balanced', balanced: 'performance' }[S.cam.quality]; if (!next) return;
   deviceQuality.next = next; S.cam.quality = next; viewer.applyQuality();
   toast(`Switched to ${next === 'balanced' ? 'Balanced' : 'Fast'} render quality to keep the view smooth. You can change it in Scene › System.`);
@@ -384,7 +386,8 @@ function applyPhoneLiteRuntime() {
   birds.setEnabled(false);
   birds.setCount(0);
   grass.setEnabled(false);
-  viewer.holdEffects = false;
+  viewer.autoScale = false;
+  if (viewer.dyn) { viewer.dyn.scale = 1; viewer.dyn.slow = 0; }
   viewer.applyQuality();
   viewer.applyGlass();
   viewer.portals?.sync?.();
@@ -798,13 +801,12 @@ function paneScene(p) {
   // How it runs and how it is kept, in one place: the frame rate and what is costing it, then the settings
   // those readings describe, saved and restored.
   s = section(p, 'System', { open: false, note: 'live' });
-  if (viewer.isPhone) {
-    segmented(s, { label: 'Render quality', value: 'performance',
-      hint: 'On phones this stays on Fast so orbiting and walking drop heavy effects the moment you move — the same idea as older lighter builds. Balanced and High are available on a computer.', options: [['performance', 'Fast (phone)']], onChange: () => {} });
-  } else {
-    segmented(s, { label: 'Render quality', value: S.cam.quality,
-      hint: 'How much work goes into each frame. High keeps ambient occlusion, reflections, bounced light and bloom running even while you walk or swing the view around, rather than switching them off the moment anything moves; Balanced and Fast drop to a lighter pipeline while the view moves and bring the full picture back when it settles. This belongs to this device and is remembered here, not saved with the model.', options: [['performance', 'Fast'], ['balanced', 'Balanced'], ['high', 'High']], onChange: (v) => { S.cam.quality = v; lsSet(storeKey('quality'), v); viewer.applyQuality(); persistSoon(); } });
-  }
+  segmented(s, { label: 'Render quality', value: S.cam.quality,
+    hint: viewer.isPhone
+      ? 'How much work goes into each still frame. On phones, heavy passes always switch off while you orbit or walk (so High does not keep every effect on while moving). Navigation resolution stays at 100% by default.'
+      : 'How much work goes into each frame. High keeps ambient occlusion, reflections, bounced light and bloom running even while you walk or swing the view around, rather than switching them off the moment anything moves; Balanced and Fast drop to a lighter pipeline while the view moves and bring the full picture back when it settles. This belongs to this device and is remembered here, not saved with the model.',
+    options: [['performance', 'Fast'], ['balanced', 'Balanced'], ['high', 'High']],
+    onChange: (v) => { S.cam.quality = v; lsSet(storeKey('quality'), v); viewer.applyQuality(); persistSoon(); } });
   select(s, { label: 'Fixture lights shaded', value: String(S.cam.lightBudget || 0), options: [['4', '4 nearest per type'], ['8', '8 nearest per type'], ['16', '16 nearest per type'], ['0', 'All lights']], onChange: (v) => { S.cam.lightBudget = +v; viewer.lightsDirty = true; viewer.requestRender(); persistSoon(); } });
   s.append(h('small', { style: 'color:var(--faint);font-size:11px;margin-top:-6px', text: 'Every shaded light costs time on every pixel. The nearest and brightest fittings are kept as you move.' }));
   const perf = h('div', { class: 'keys', id: 'perf-readout' });
@@ -1606,9 +1608,7 @@ function paneTour(p) {
   button(pr, { label: tour.playing ? 'Pause' : 'Play tour', ic: tour.playing ? 'pause' : 'play', kind: 'primary', onClick: () => togglePlay() });
   button(pr, { label: 'Record video', ic: 'rec', onClick: () => recordTour() });
   toggle(s, { label: 'Loop', value: tour.loop, onChange: (v) => { tour.loop = v; } });
-  if (!viewer.isPhone) {
-    toggle(s, { label: 'Keep effects while playing', hint: 'Normally the costly still-image passes - ambient occlusion, reflections, bounced colour, depth of field, smooth edges - switch off while the camera moves and come back when it stops. Keep them on for a tour meant to be watched or recorded. Expect a lower frame rate, more so on a laptop or phone.', value: !!S.fx.tourFX, onChange: (v) => { S.fx.tourFX = v; syncTourFX(); persistSoon(); } });
-  }
+  toggle(s, { label: 'Keep effects while playing', hint: 'Normally the costly still-image passes - ambient occlusion, reflections, bounced colour, depth of field, smooth edges - switch off while the camera moves and come back when it stops. Keep them on for a tour meant to be watched or recorded. Expect a lower frame rate, more so on a laptop or phone.', value: !!S.fx.tourFX, onChange: (v) => { S.fx.tourFX = v; syncTourFX(); persistSoon(); } });
   if (tour.keys.length) button(row(s), { label: 'Clear path', kind: 'danger sm', onClick: () => tour.set([]) });
 }
 // While a tour plays with the option on, the viewer is told not to drop into its navigation quality.
@@ -1634,8 +1634,7 @@ function toggleQuestBook(on) {
 }
 
 function syncTourFX() {
-  // Phones never hold the still-image stack while the camera moves.
-  viewer.holdEffects = !viewer.isPhone && !!((tour.playing && S.fx.tourFX) || S.cam.autoRotate);
+  viewer.holdEffects = !!((tour.playing && S.fx.tourFX) || S.cam.autoRotate);
   viewer.requestRender(2);
 }
 tour.addEventListener('change', () => { syncTourFX(); buildTourBar(); syncSpinStop(); if (activeTab === 'tour') refresh(); $('#tour-hud').hidden = !tour.playing; $('#tour-play').innerHTML = icon(tour.playing ? 'pause' : 'play');
@@ -2724,7 +2723,7 @@ function updatePerf() {
   const rows = [
     ['GPU', gpuName.replace(/^ANGLE \(|\)$/g, '')],
     ['Render size', `${Math.round(viewer.width * pr)} × ${Math.round(viewer.height * pr)} px (${pr.toFixed(2)}×)`],
-    ['While moving', S.cam.quality === 'high'
+    ['While moving', (viewer.isPhone ? viewer.holdEffects : (viewer.holdEffects || S.cam.quality === 'high'))
       ? `${Math.round((viewer.dyn?.scale ?? 1) * 100)}% resolution, every effect kept on`
       : `${Math.round((viewer.dyn?.scale ?? 1) * 100)}% resolution, no AO / bloom / SMAA`],
     ['Draw calls', st.calls != null ? `${st.calls} last frame (${st.mode})` : '—'],
