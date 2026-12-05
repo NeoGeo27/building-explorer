@@ -42,6 +42,9 @@ function kindOf(o) {
 }
 
 // On a freshly loaded model (before parts are combined): mark doors and windows so they stay separate.
+// Every mesh under the element is flagged so mergeStatic leaves the whole opening alone until setup() has
+// read frames and sashes together; releaseStaticsForMerge() then clears the flag on everything that does not
+// move, so a second merge can fold frames and fixed panes back into the building.
 export function tagOpenings(root) {
   const found = [];
   root.traverse((o) => {
@@ -122,7 +125,7 @@ export class Openings extends EventTarget {
   // ---------- Rigging ----------
   // Called once the model is in place: read every tagged door and window.
   setup() {
-    this.list = []; this.moving.clear(); this.statics = [];
+    this.list = []; this.moving.clear(); this.statics = []; this.frozen = false;
     const m = this.v.model; if (!m) return;
     m.updateMatrixWorld(true);
     const nodes = []; m.traverse((o) => { if (o.userData.openingKind) nodes.push(o); });
@@ -137,6 +140,35 @@ export class Openings extends EventTarget {
     }
     this.packStatic();
     this.dispatchEvent(new Event('change'));
+  }
+
+  // After setup: frames, trims and fixed panes drop their mergeStatic opt-out so a second combine can fold them
+  // into the building. Moving leaves (on __opening pivots) stay separate. Clicking a sash still finds its door;
+  // clicking a frame that has already been absorbed into the body does not.
+  releaseStaticsForMerge() {
+    this.unpackStatic();
+    const movers = new Set();
+    for (const rec of this.list) {
+      for (const L of rec.leaves || []) L.pivot?.traverse((o) => { if (o.isMesh) movers.add(o); });
+    }
+    for (const rec of this.list) {
+      const kept = [];
+      for (const P of rec.packed || []) {
+        if (P.parent?.name === '__opening') { kept.push(P); continue; }
+        P.mesh.removeFromParent();
+        try { P.mesh.geometry.disposeBoundsTree?.(); } catch { /* plain geometry */ }
+        P.mesh.geometry.dispose();
+        for (const mesh of P.list) { if (!mesh.parent) P.parent.add(mesh); }
+      }
+      rec.packed = kept;
+      rec.node.traverse((o) => {
+        if (!o.isMesh || movers.has(o) || o.userData.openingHidden) return;
+        for (let p = o.parent; p; p = p.parent) if (p.name === '__opening') return;
+        delete o.userData.opening;
+        if (o.userData.openingOf) delete o.userData.openingOf;
+      });
+    }
+    this.frozen = true;
   }
   // The pieces of an element, split once and kept (so re-reading after a change of type needs no new split).
   partsOf(rec) {
@@ -413,7 +445,7 @@ export class Openings extends EventTarget {
   apply(rec, first = false) {
     const type = this.wanted(rec), e = this.S.edit[rec.key] || {};
     if (!first && rec.type === type && rec.flip === !!e.flip && rec.stack === e.stack) return;
-    if (!this.batch && this.statics?.length) { this.unpackStatic(); this.applyOne(rec, type, e); this.packStatic(); return; }
+    if (!this.batch && !this.frozen && this.statics?.length) { this.unpackStatic(); this.applyOne(rec, type, e); this.packStatic(); return; }
     this.applyOne(rec, type, e);
   }
   applyOne(rec, type, e) {
@@ -534,6 +566,7 @@ export class Openings extends EventTarget {
   // material across the model: a few draw calls instead of hundreds. Which element a triangle came from is kept
   // (openingOwners), so clicking a frame still finds its door.
   packStatic() {
+    if (this.frozen) return;
     this.unpackStatic();
     const m = this.v.model; if (!m) return;
     const groups = new Map();
@@ -541,6 +574,12 @@ export class Openings extends EventTarget {
       const meshes = new Set();
       for (const p of this.partsOf(rec)) if (p.piece?.parent && p.piece.parent.name !== '__opening') meshes.add(p.piece);
       for (const P of rec.packed || []) if (P.mesh.parent && P.mesh.parent.name !== '__opening') { meshes.add(P.mesh); P.list.forEach((x) => meshes.delete(x)); }
+      // Never split (type off): originals still carry the opening flag and would otherwise stay as one draw call each.
+      if (!rec.split) {
+        rec.node.traverse((o) => {
+          if (o.isMesh && o.visible && !o.userData.openingHidden && !o.isSkinnedMesh) meshes.add(o);
+        });
+      }
       for (const x of meshes) {
         if (!x.parent || Array.isArray(x.material) || !x.visible) continue;
         const k = `${x.material.uuid}|${x.castShadow ? 1 : 0}${x.receiveShadow ? 1 : 0}`;
@@ -659,6 +698,14 @@ export class Openings extends EventTarget {
     if (!this.moving.size) { this.v.setAnimating('openings', false); this.dispatchEvent(new Event('settled')); }
   }
   // Re-apply settings (after a change in the pane).
-  refresh() { this.unpackStatic(); this.batch = true; for (const r of this.list) this.apply(r); this.batch = false; this.packStatic(); this.dispatchEvent(new Event('change')); this.v.shadowsDirty(); this.v.requestRender(); }
+  refresh() {
+    if (this.frozen) {
+      // Frames already live in the merged building; only re-rig moving leaves.
+      this.batch = true; for (const r of this.list) this.apply(r); this.batch = false;
+    } else {
+      this.unpackStatic(); this.batch = true; for (const r of this.list) this.apply(r); this.batch = false; this.packStatic();
+    }
+    this.dispatchEvent(new Event('change')); this.v.shadowsDirty(); this.v.requestRender();
+  }
   get counts() { const c = { door: 0, window: 0, doorOn: 0, windowOn: 0 }; for (const r of this.list) { c[r.kind]++; if (this.usable(r)) c[r.kind + 'On']++; } return c; }
 }

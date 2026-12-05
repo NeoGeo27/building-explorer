@@ -1204,8 +1204,10 @@ export class Viewer extends EventTarget {
     const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
     this.width = w; this.height = h;
     const pr = this.pixelRatio();
-    // MSAA on top of a high pixel ratio is wasted work: use 2 samples above 1.25x.
-    this.renderPass.setSamples(pr > 1.25 ? 2 : 4);
+    // Fast / low pixel ratio (phones): skip MSAA. High pixel ratio: 2 samples. Else 4 on High only.
+    const q = this.S.cam.quality;
+    const samples = q === 'performance' || pr < 1 ? 0 : q === 'balanced' || pr > 1.25 ? 2 : 4;
+    this.renderPass.setSamples(samples);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(pr);

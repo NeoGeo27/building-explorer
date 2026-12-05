@@ -122,7 +122,9 @@ export class Birds {
     this.built = true;
     if (!this.v.bounds) return;
     this.survey();
-    const n = Math.max(0, Math.round(this.v.S.fx.birdCount ?? 7));
+    // Phones: keep a couple at most so a parked camera can go idle (each bird holds the render loop).
+    let n = Math.max(0, Math.round(this.v.S.fx.birdCount ?? 7));
+    if (this.v.isPhone) n = Math.min(n, 2);
     for (let i = 0; i < n; i++) this.add(Math.random() < KINDS.sparrow.share ? 'sparrow' : 'dove');
   }
 

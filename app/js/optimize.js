@@ -35,6 +35,7 @@ export function mergeStatic(root, { minCount = 2 } = {}) {
   for (const g of targets) {
     g.traverse((o) => {
       if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || !o.geometry?.attributes?.position) return;
+      if (!o.visible || o.userData.openingHidden) return; // split originals stay put; only live meshes merge
       if (Object.keys(o.geometry.morphAttributes || {}).length) return;
       if (o.userData.dmgCar || o.userData.dmgFig || o.userData.opening) return; // vehicles and figures stay separate so they can break; doors and windows so they can open (plants merge among themselves, flag kept)
       if (g === content && o.parent !== content) return;

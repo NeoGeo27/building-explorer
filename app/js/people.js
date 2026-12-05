@@ -15,7 +15,7 @@ const _pn = new THREE.Vector3();
 import { Rig, blobShadow } from './avatar.js';
 
 const HIDE = 31; // layer for originals while their walking copies stand in (cameras and rays only see layer 0)
-const MAX_WALKERS = 24, ROAM = 3.5, FAR = 8;
+const MAX_WALKERS = 24, MAX_WALKERS_PHONE = 4, ROAM = 3.5, FAR = 8;
 const rand = (a, b) => a + Math.random() * (b - a);
 const smooth = (a, b, x) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -612,7 +612,8 @@ export class People extends EventTarget {
   }
   build(f) {
     this.tried.add(f);
-    if (this.walkers.length >= MAX_WALKERS) { this.still.set(f, 'limit'); return; }
+    const cap = this.v.isPhone ? MAX_WALKERS_PHONE : MAX_WALKERS;
+    if (this.walkers.length >= cap) { this.still.set(f, 'limit'); return; }
     let fit;
     try { fit = fitFigure(f.meshes, f.box); } catch (e) { console.warn('Could not fit a skeleton to', f.name, e); fit = { why: 'shape' }; }
     if (fit.why) { this.still.set(f, fit.why); return; }

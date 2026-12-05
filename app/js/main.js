@@ -85,10 +85,11 @@ const S = viewer.S;
 // Render quality belongs to this device, not to a model: a phone or integrated graphics starts lighter, and a
 // choice made in Scene › System is remembered here. Saved projects do not carry it from one device to another.
 const deviceQuality = (() => {
+  const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+  viewer.isPhone = phone;
   let chosen = lsGet(storeKey('quality'));
   if (['high', 'balanced', 'performance'].includes(chosen)) return () => chosen;
   let gpu = ''; try { const gl = viewer.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); gpu = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; } catch (e) { /* unknown */ }
-  const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
   const weakGpu = /Intel|UHD|Iris|Radeon\(TM\)\s*Graphics|Radeon Graphics|Vega \d|Mali|Adreno|PowerVR|SwiftShader|llvmpipe/i.test(gpu) && !/NVIDIA|GeForce|RTX|Radeon\s*(RX|Pro)|Apple M\d/i.test(gpu);
   const smallCpu = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency || 8) <= 4;
   const q = phone ? 'performance' : weakGpu || smallCpu ? 'balanced' : 'high';
@@ -1291,7 +1292,9 @@ function paneEffects(p) {
     s = section(p, 'Doors & windows', { note: !any ? 'none found' : O.on ? `${c.doorOn + c.windowOn} working` : 'off' });
     const det = s.parentElement; doorsPane = det.open;
     det.addEventListener('toggle', () => { doorsPane = det.open; if (!det.open && openSel) { openSel = null; refresh(); } });
-    s.append(h('small', { class: 'mat-note', text: any
+    s.append(h('small', { class: 'mat-note', text: viewer.isPhone
+      ? 'On phones, doors and windows stay fixed so the building can draw in fewer parts. Open this model on a computer to swing them.'
+      : any
       ? `Found ${c.door} door${c.door === 1 ? '' : 's'} and ${c.window} window${c.window === 1 ? '' : 's'}. Click one in the view to open or close it; in walk mode, right-click it or press E facing it. While this section is open, a click picks one to set up below.`
       : 'No parts named as doors or windows were found in this model. Parts are recognised by names such as Door, Sliding door or Window (or CAD prefixes like DOO - 12 and WD - 3).' }));
     if (any) {
@@ -1871,7 +1874,8 @@ async function handleFiles(list, opts = {}) {
     const marks = store.get(storeKey('file:' + res.file))?.dmg || { add: [], remove: [], figures: [] };
     const found = tagDestructibles(res.object, { unit: res.unit, upZ: res.upZ, marks });
     tagPlants(res.object, { unit: res.unit, upZ: res.upZ }); // walk and drive through trees and shrubs
-    tagOpenings(res.object); // doors and windows stay separate so they can open
+    // Phones: skip opening tags so the whole building can merge (doors stay fixed). Desktop keeps openable doors.
+    if (!viewer.isPhone) tagOpenings(res.object);
     if (!res.animations.length && meshCount > 300) { loading.set('Combining parts to speed up drawing', 0.9); await new Promise((r) => setTimeout(r, 20)); mergeInfo = mergeStatic(res.object); }
     loading.set('Preparing materials and shadows', 0.92);
     await new Promise((r) => setTimeout(r, 20));
@@ -1891,6 +1895,15 @@ async function handleFiles(list, opts = {}) {
     viewer.setUnits(viewer.unit, viewer.upZ, false); // mirroring saved with this model
     if (!saved?.S?.openings) S.openings = { on: true, windows: true, edit: {}, v: 2 };
     openings.setup(); // doors and windows that open (read once the model is in place)
+    // Fold frames and fixed panes back into the building so only moving leaves stay as extra draw calls.
+    if (openings.list.length) {
+      openings.releaseStaticsForMerge();
+      loading.set('Combining frames for speed', 0.925);
+      await new Promise((r) => setTimeout(r, 20));
+      const absorbed = mergeStatic(viewer.model || res.object);
+      if (mergeInfo && absorbed) mergeInfo = { before: mergeInfo.before, after: absorbed.after, depth: absorbed.depth };
+      else if (absorbed) mergeInfo = absorbed;
+    }
     // Relief, roughness, metals, sheen and scattering the file did not carry (Materials › Enhance materials).
     autoPbr.forget();
     if (S.scene.autoPBR !== false) {
