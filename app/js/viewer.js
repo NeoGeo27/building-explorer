@@ -1231,9 +1231,9 @@ export class Viewer extends EventTarget {
 
   pixelRatio() {
     const q = this.S.cam.quality, d = window.devicePixelRatio || 1;
-    // Phones keep full (1×) resolution on Fast/Balanced by default; High may use a bit more device pixels.
+    // Phones: Balanced and High use up to 1.5× (like the older smooth build); Fast stays at 1×.
     if (this.isPhone) {
-      const base = q === 'high' ? Math.min(d, 1.5) : Math.min(d, 1);
+      const base = q === 'performance' ? Math.min(d, 1) : Math.min(d, 1.5);
       return Math.max(0.5, base);
     }
     const base = q === 'high' ? Math.min(d, 1.5) : q === 'balanced' ? Math.min(d, 1) : Math.min(d, 1) * 0.75;
@@ -1720,9 +1720,9 @@ export class Viewer extends EventTarget {
 
   applyQuality() {
     const q = this.S.cam.quality;
-    // Phones cap the sun shadow map: 4096+ is a large depth target and was never needed for the older light stack.
+    // Phones: Fast 1024; Balanced/High 4096 soft shadows (no puddle mirror / PCSS — see phoneStillLite).
     const res = this.phoneStillLite()
-      ? (q === 'performance' ? 1024 : 2048)
+      ? (q === 'performance' ? 1024 : 4096)
       : (q === 'high' ? this.S.sun.shadowRes : q === 'balanced' ? 2048 : 1024);
     if (this.sun.shadow.mapSize.x !== res) {
       this.sun.shadow.mapSize.set(res, res);

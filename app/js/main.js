@@ -806,7 +806,7 @@ function paneScene(p) {
   s = section(p, 'System', { open: false, note: 'live' });
   segmented(s, { label: 'Render quality', value: S.cam.quality,
     hint: viewer.isPhone
-      ? 'Fast / Balanced / High change resolution, AO samples and shadows. On phones the still picture stays on the lighter stack (ambient occlusion, bloom, smooth edges) — no screen reflections, bounced light, or progressive refine. Heavy passes always drop while you move. Navigation resolution stays at 100% by default.'
+      ? 'Fast is 1× with lighter shadows. Balanced and High use up to 1.5× render size and 4096 soft sun shadows, still on the lighter stack (ambient occlusion, bloom, smooth edges — no puddle mirrors, screen reflections, bounced light, or refine). Heavy passes always drop while you move.'
       : 'How much work goes into each frame. High keeps ambient occlusion, reflections, bounced light and bloom running even while you walk or swing the view around, rather than switching them off the moment anything moves; Balanced and Fast drop to a lighter pipeline while the view moves and bring the full picture back when it settles. This belongs to this device and is remembered here, not saved with the model.',
     options: [['performance', 'Fast'], ['balanced', 'Balanced'], ['high', 'High']],
     onChange: (v) => { S.cam.quality = v; lsSet(storeKey('quality'), v); viewer.applyQuality(); persistSoon(); } });
