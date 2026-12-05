@@ -10,6 +10,9 @@ eureka-explorer-handover-docs.zip
 # Dependencies
 node_modules/
 
+# Local publish bundle (use git push instead)
+publish-3dbld.zip
+
 # Optional: keep agent-only rules local (public repo stays product-only)
 .cursor/
 AGENTS.md
