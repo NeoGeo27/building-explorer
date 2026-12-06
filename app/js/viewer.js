@@ -1295,9 +1295,9 @@ export class Viewer extends EventTarget {
     // drop to the light pipeline, which is a choice about frame rate.
     const camMoving = now - (this.lastMotion || 0) < 200;
     this.camMoving = camMoving;
-    // Drop the still-image stack while the view moves (AO / SMAA / etc.). holdEffects keeps it on for a
-    // tour or auto-rotate meant to be watched — matching the older lighter deploy, not “High = always on”.
-    const hold = !!this.holdEffects;
+    // On High the still-image passes stay on through walking, orbiting and pivoting (desktop migration behaviour).
+    // Phones: High never holds while moving; only an explicit holdEffects (tour / auto-rotate) can.
+    const hold = this.isPhone ? !!this.holdEffects : (this.holdEffects || this.S.cam.quality === 'high');
     const moving = camMoving && !hold;
     if (moving !== !!this.motionMode) this.setMotionMode(moving);
     const need = this.renderFrames > 0 || this.animating.size > 0 || this.mixers.length > 0
@@ -1402,9 +1402,8 @@ export class Viewer extends EventTarget {
   // seen from below the puddles' surface, at reduced size, and the wet materials look their reflection up in it.
   // One level plane per frame, at the height of the puddled ground in view. Only while such puddles are in view.
   // Not on the Fast quality setting (which the app also steps down to by itself when frames run slow).
-  // Vercel-era still stack (GTAO + bloom + SMAA): cold start sets liteStill. Phones always stay on it.
-  // Opting into SSR / bounce / refine / refractive glass / etc. clears liteStill on desktop.
-  phoneStillLite() { return !!this.isPhone || !!this.liteStill; }
+  // Phones keep a lighter still stack (GTAO + bloom + SMAA). Desktop runs the full migration-era path.
+  phoneStillLite() { return !!this.isPhone; }
 
   mirrorAllowed() {
     if (this.phoneStillLite()) return false;
