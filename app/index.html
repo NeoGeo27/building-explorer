@@ -405,7 +405,7 @@ kbd { font: 0.6875rem var(--f-mono); padding: 1px 5px; border-radius: 4px; borde
 .q-tick svg { width: 13px; height: 13px; color: var(--accent); }
 .q-count { margin-left: auto; font: 0.625rem var(--f-mono); color: var(--faint); }
 /* While walking, the job in hand sits quietly in the corner. */
-.quest-track { position: absolute; left: 16px; top: 76px; z-index: 3; display: flex; flex-direction: column; gap: 6px;
+.quest-track { display: none !important; position: absolute; left: 16px; top: 76px; z-index: 3; flex-direction: column; gap: 6px;
   pointer-events: none; font-size: 0.6875rem; }
 .qt-item { background: color-mix(in srgb, var(--card) 86%, transparent); border: 1px solid var(--line);
   border-radius: 9px; padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; min-width: 150px; }
@@ -649,7 +649,8 @@ kbd { background: var(--raise); border-color: var(--line-2); }
 /* The logo button: hides every control and readout for a clean view, and brings them back. */
 .app.ui-hidden .top-actions, .app.ui-hidden .panel, .app.ui-hidden .hud-bl, .app.ui-hidden .hud-bc, .app.ui-hidden .compass, .app.ui-hidden .fps,
 .app.ui-hidden .hs-card, .app.ui-hidden .hs-layer, .app.ui-hidden .m-layer, .app.ui-hidden .minimap, .app.ui-hidden .walk-hint, .app.ui-hidden .walk-hud,
-.app.ui-hidden .drive-hud, .app.ui-hidden .help, .app.ui-hidden .badge-mode, .app.ui-hidden .dims, .app.ui-hidden .crosshair { display: none !important; }
+.app.ui-hidden .drive-hud, .app.ui-hidden .help, .app.ui-hidden .badge-mode, .app.ui-hidden .dims, .app.ui-hidden .crosshair,
+.app.ui-hidden .mobile-dock { display: none !important; }
 /* Logo button, three steps: everything → menus and bars folded to small icons that open while you point at
    them (.ui-min) → just the logo (.ui-hidden) → everything. */
 .mini { display: none; }
@@ -678,11 +679,10 @@ kbd { background: var(--raise); border-color: var(--line-2); }
 .hud-br select { font-weight: 500; }
 .hs-card { left: calc(var(--gap) + 66px); top: calc(var(--gap) * 2 + var(--bar)); }
 .help { top: calc(var(--gap) * 2 + var(--bar)); right: auto; left: calc(var(--gap) + 62px); z-index: 8; max-height: calc(100% - var(--gap) * 3 - var(--bar) - 48px); overflow: auto; }
-/* Bottom-right corner: the compass, or the Minimap when it is shown (it has its own north mark, so the compass
-   goes), with the FPS readout above whichever is there. */
-.compass { top: auto; bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px)); right: var(--gap); }
-.app:has(#minimap-box:not([hidden])) .compass { display: none; }
-.fps { bottom: calc(var(--gap) + 54px + env(safe-area-inset-bottom, 0px)) !important; }
+/* North lives on the rocket mark; keep the compass node for the face-north click handler only. */
+.compass { display: none !important; }
+.logo .mark { transform-origin: 50% 50%; will-change: transform; }
+.fps { bottom: calc(var(--gap) + 6px + env(safe-area-inset-bottom, 0px)) !important; }
 .app:has(#minimap-box:not([hidden])) .fps { bottom: calc(var(--gap) + 206px + env(safe-area-inset-bottom, 0px)) !important; }
 .minimap { bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px)) !important; }
 /* No Walk bar on desktop: its keys live in the Help panel. Touch screens keep just the action buttons. */
@@ -926,7 +926,7 @@ input, textarea, select, [contenteditable]:not([contenteditable="false"]),
 .dims { top: calc(var(--under) + 42px); } .dims:not(.in-badge) { top: var(--under); }
 .top-actions { position: relative; }
 .tb-more { display: contents; }
-#btn-more, #btn-help-m, .pane-x, .help-touch { display: none; }
+#btn-more, #btn-help-m, #btn-north, #btn-ui-m, #btn-panel-m, .pane-x, .help-touch { display: none; }
 .pane-head { align-items: center; }
 .help-x { position: absolute; top: 8px; right: 8px; z-index: 1; }
 .help { background: rgba(250, 250, 252, 0.94); }
@@ -944,26 +944,65 @@ input, textarea, select, [contenteditable]:not([contenteditable="false"]),
   input[type=range]::-moz-range-thumb { width: 24px; height: 24px; }
 }
 
+/* Mobile dock: three freestanding glass chips — Settings, Time of day, Mute. */
+.mobile-dock { display: none; }
+.dock-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin: 0; border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.42); color: #1d1d1f; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  cursor: url(cursors/pointer.png) 12 3, pointer; cursor: image-set(url(cursors/pointer.png) 1x, url(cursors/pointer@2x.png) 2x) 12 3, pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dock-btn .ic { width: 22px; height: 22px; flex: none; stroke-width: 1.8; }
+.dock-btn .dock-lab { font: 700 0.6875rem/1 var(--f-body); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.dock-btn.dock-round { width: 52px; height: 52px; padding: 0; border-radius: 50%; flex: none; }
+.dock-btn.dock-pill { height: 52px; padding: 0 20px; border-radius: 999px; flex: 1 1 auto; max-width: 200px; }
+.dock-btn[aria-expanded="true"] { background: rgba(255, 255, 255, 0.72); border-color: rgba(255, 255, 255, 0.85); }
+#dock-mute[aria-pressed="false"] { opacity: 0.72; }
+.dock-btn:active { transform: scale(0.97); }
+
 /* ---------- Narrow: a phone held upright ---------- */
 @media (max-width: 680px) {
   :root { --gap: 8px; --bar: 48px; --dock: calc(var(--edge-b) + 56px + var(--gap)); }
   .top { gap: 6px; justify-content: space-between; }
   .brand { padding: 0 7px; flex: 0 1 auto; min-width: 0; }
-  .logo { width: 82px; }
-  .top-actions { padding: 2px; gap: 0; flex: none; }
-  .top-actions .btn { width: 44px; height: 44px; }
-  .tb-div { display: none; }
-  #btn-more { display: inline-flex; }
-  /* More: the rest of the Toolbar, as a short labelled menu. */
+  /* Rocket mark only — the wordmark overflows the top bar on phones. */
+  .logo { width: auto; }
+  .logo .words { display: none !important; }
+  /* Rocket tip doubles as the north marker. */
+  .logo .mark { width: 44px; }
+  .brand { overflow: visible; }
+  .quest-track { display: none !important; }
+  /* One More button until opened — every tool lives in the sheet. */
+  .top-actions { padding: 2px; gap: 0; flex: none; width: var(--bar); height: var(--bar); justify-content: center; }
+  .top-actions > .btn:not(#btn-more), .top-actions > .tb-div { display: none !important; }
+  #btn-more { display: inline-flex; width: 44px; height: 44px; }
   .tb-more { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 9; flex-direction: column; gap: 2px; padding: 6px; min-width: 210px; border-radius: 14px; background: #fff; box-shadow: var(--shadow); }
   .top-actions.open .tb-more { display: flex; }
   .tb-more .btn { width: 100%; height: 44px; justify-content: flex-start; gap: 12px; padding: 0 12px; font-size: 0.875rem; font-weight: 500; }
   .tb-more .btn::after { content: attr(data-label); }
   .tb-more .btn[hidden] { display: none; }
-  #btn-help-m { display: inline-flex; }
-  /* Tools along the bottom; the Inspector is a sheet above them. */
-  .panel, .app.no-panel .panel { left: var(--edge-l); right: var(--edge-r); top: auto; bottom: var(--edge-b); flex-direction: column-reverse; align-items: stretch; gap: var(--gap); }
-  .tabs { flex-direction: row; justify-content: space-between; overflow: visible; padding: 4px; gap: 0; }
+  .tb-more .tb-div { display: block; width: auto; height: 1px; margin: 4px 8px; background: var(--line-2); }
+  #btn-help-m, #btn-panel-m { display: inline-flex; }
+  /* Three separate chips — no banner chrome behind them. */
+  .mobile-dock { display: flex; position: absolute; z-index: 7; left: var(--edge-l); right: var(--edge-r); bottom: var(--edge-b);
+    height: auto; padding: 0; gap: 10px; align-items: center; justify-content: center; background: none; border: 0;
+    box-shadow: none; border-radius: 0; pointer-events: none; }
+  .mobile-dock > * { pointer-events: auto; }
+  .app.walking .mobile-dock, .app.ui-hidden .mobile-dock { display: none !important; }
+  /* Tour / hotspot strip lives in the collapsed More menu on phones. */
+  .tb-more .hs-strip { display: flex; width: 100%; height: 44px; margin: 0 0 4px; padding: 0 4px; border: 0; border-radius: 10px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06); background: rgba(0, 0, 0, 0.04); justify-content: space-between; gap: 4px; align-items: center; }
+  .tb-more .hs-strip[hidden] { display: none !important; }
+  .tb-more .hs-strip .btn.icon { width: 40px; height: 40px; }
+  .tb-more .hs-strip .btn.icon .ic { width: 18px; height: 18px; }
+  .tb-more .hs-mid { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 40px; }
+  .tb-more .hs-mid .hs-now { position: static; opacity: 1; }
+  .tb-more .hs-mid .hs-play { position: static; opacity: 1; pointer-events: auto; }
+  .tb-more .hs-strip.playing .hs-play { color: var(--accent); }
+  /* Inspector sheet sits above the dock; Settings reveals the tool tabs. */
+  .panel, .app.no-panel .panel { left: var(--edge-l); right: var(--edge-r); top: auto; bottom: var(--dock); flex-direction: column-reverse; align-items: stretch; gap: var(--gap); }
+  .tabs { display: none; flex-direction: row; justify-content: space-between; overflow: visible; padding: 4px; gap: 0; }
+  .app.settings-open .tabs { display: flex; }
   .tab { flex: 1 1 0; width: auto; min-width: 0; height: 48px; }
   .tabs .rail-div, #btn-help { display: none; }
   .panel-body { width: auto; max-height: min(58dvh, calc(100dvh - var(--under) - var(--dock) - var(--gap))); }
@@ -971,18 +1010,26 @@ input, textarea, select, [contenteditable]:not([contenteditable="false"]),
   .panel-body { background: rgba(246, 246, 248, 0.95); }
   .app:not(.no-panel) .empty-stage { display: none; }
   .pane-head { position: sticky; top: 0; z-index: 2; }
-  /* One row above the tools: the time of day and the compass. Hotspots sit above that when there are any. */
-  .hud-bl { left: var(--edge-l); right: auto; bottom: var(--dock); width: min(210px, calc(100% - var(--edge-l) - var(--edge-r) - var(--gap) - 48px)); height: 48px; padding: 0 16px; }
-  .sundial { min-width: 0; width: 100%; }
-  .compass { top: auto; right: var(--edge-r); bottom: var(--dock); width: 48px; height: 48px; }
+  /* Time of day: expands to a full-width slider above the chips. */
+  #sundial-hud { left: var(--edge-l); right: var(--edge-r); width: auto; bottom: var(--dock); height: auto; min-height: 0;
+    padding: 0; flex-direction: column; align-items: stretch; gap: 8px; background: transparent; box-shadow: none; }
+  #sundial-hud .sundial { display: none; min-width: 0; width: 100%; height: auto; padding: 10px 14px 12px; border-radius: 14px;
+    background: var(--glass); box-shadow: var(--shadow); gap: 8px; justify-content: flex-start; }
+  .app.tod-open #sundial-hud .sundial { display: flex; }
+  .app.tod-open #sundial-hud .sundial .rd { position: static; opacity: 1; transform: none; pointer-events: none;
+    background: none; box-shadow: none; padding: 0; left: auto; bottom: auto; }
+  #sundial-hud .hs-strip { display: none !important; }
   .hud-bc { top: auto; bottom: calc(var(--dock) + 56px); max-width: calc(100% - var(--edge-l) - var(--edge-r)); }
   .hud-bc .hs-now { min-width: 0; max-width: 150px; }
-  .app:not(.no-panel) .hud-bl, .app:not(.no-panel) .hud-bc, .app:not(.no-panel) .compass, .app:not(.no-panel) .minimap { display: none; }
+  .app:not(.no-panel) .hud-bl, .app:not(.no-panel) .hud-bc, .app:not(.no-panel) .minimap { display: none; }
   .fps { display: none; }
   .minimap { bottom: calc(var(--dock) + 56px + env(safe-area-inset-bottom, 0px)) !important; right: var(--edge-r); }
   .hs-card { left: var(--edge-l); right: var(--edge-r); width: auto; top: var(--under); bottom: auto; max-height: 46dvh; overflow: auto; }
   .help { left: var(--edge-l); right: var(--edge-r); width: auto; top: var(--under); bottom: var(--dock); max-height: none; z-index: 9; background: rgba(250, 250, 252, 0.97); }
   .tour-hud, .spin-stop { bottom: calc(var(--dock) + 14px); }
+  /* One bottom sheet at a time: tour / spin bar yields to Time of day, Settings, or the inspector. */
+  .app.tod-open #tour-hud, .app.settings-open #tour-hud, .app:not(.no-panel) #tour-hud,
+  .app.tod-open #spin-stop, .app.settings-open #spin-stop, .app:not(.no-panel) #spin-stop { display: none !important; }
   .toast[popover] { bottom: calc(var(--dock) + 60px); max-width: calc(100vw - 24px); }
   .badge-mode { max-width: calc(100% - 16px); text-align: center; }
   /* Loading screen */
@@ -992,7 +1039,7 @@ input, textarea, select, [contenteditable]:not([contenteditable="false"]),
   .globe-enter { bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 16px)); }
   .ge-logo .logo.big .mark { width: min(160px, 40vw); }
 }
-@media (max-width: 380px) { .logo .mark { width: 40px; } .logo .words { display: none; } .brand { padding: 0 6px; } }
+@media (max-width: 380px) { .logo .mark { width: 40px; } .brand { padding: 0 6px; } }
 
 /* ---------- Short: a phone on its side ---------- */
 @media (min-width: 681px) and (max-height: 540px) {
@@ -1105,16 +1152,19 @@ input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=radio])
     <button class="brand" id="btn-ui" type="button" title="Shrink interface" aria-label="3Dbuildings.ai Explorer: shrink interface"><span class="logo" aria-hidden="true"><svg class="mark" viewBox="-24 4 250 134" aria-hidden="true"><defs><linearGradient id="bh" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--hull-1)"></stop><stop offset="28%" stop-color="var(--hull-2)"></stop><stop offset="55%" stop-color="var(--hull-3)"></stop><stop offset="100%" stop-color="var(--hull-4)"></stop></linearGradient><linearGradient id="bf" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="var(--flame-1)"></stop><stop offset="45%" stop-color="var(--flame-2)"></stop><stop offset="100%" stop-color="var(--flame-3)"></stop></linearGradient><clipPath id="bn"><path clip-rule="evenodd" d="M96 30 H136 C 170 30, 200 56, 206 70 C 200 84, 170 110, 136 110 H96 Z M119 51 V89 H148 C 162 89, 174 80, 176 70 C 174 60, 162 51, 148 51 Z"></path></clipPath></defs><g transform="rotate(-14 113 70)"><g stroke="var(--flame-2)" stroke-opacity="0.6" stroke-width="1.2" stroke-linecap="round"><line x1="-6" y1="37" x2="12" y2="37"></line><line x1="14" y1="70" x2="32" y2="70"></line><line x1="-6" y1="103" x2="12" y2="103"></line></g><path d="M28 30 H93 V44 H20 Z M46 63 H93 V77 H40 Z M20 96 H93 V110 H28 Z" fill="url(#bf)"></path><polygon points="96,30 126,30 102,10 92,10" fill="var(--fin-1)" stroke="var(--hull-edge)" stroke-width="0.8" stroke-linejoin="round"></polygon><polygon points="96,110 126,110 102,130 92,130" fill="var(--fin-2)" stroke="var(--hull-edge)" stroke-width="0.8" stroke-linejoin="round"></polygon><path fill-rule="evenodd" d="M96 30 H136 C 170 30, 200 56, 206 70 C 200 84, 170 110, 136 110 H96 Z M119 51 V89 H148 C 162 89, 174 80, 176 70 C 174 60, 162 51, 148 51 Z" fill="url(#bh)" stroke="var(--hull-edge)" stroke-opacity="0.7" stroke-width="0.8" stroke-linejoin="round"></path><g clip-path="url(#bn)" stroke="var(--hull-edge)" stroke-opacity="0.35" stroke-width="0.8"><line x1="124" y1="20" x2="124" y2="120"></line><line x1="142" y1="20" x2="142" y2="120"></line><line x1="160" y1="20" x2="160" y2="120"></line><line x1="178" y1="20" x2="178" y2="120"></line></g></g></svg><span class="words"><span class="word"><b>3D</b>BUILDINGS<b>.AI</b></span><span class="hand"><span>E</span><i class="coral"></i><span>x</span><i class="amber"></i><span>p</span><i class="teal"></i><span>l</span><i class="violet"></i><span>o</span><i class="sky"></i><span>r</span><i class="coral"></i><span>e</span><i class="amber"></i><span>r</span></span></span></span></button>
     <div class="meta"><strong id="model-name">No model open</strong><span id="model-stats"></span></div>
     <nav class="top-actions" role="toolbar" focusgroup="toolbar wrap" aria-label="Tools" title="Toolbar">
-      <button class="btn" id="btn-measure" type="button" aria-pressed="false" title="Measure (M)"></button>
-      <button class="btn" id="btn-walk" type="button" aria-pressed="false" title="Walk mode (V)"></button>
-      <button class="btn" id="btn-shot" type="button" title="Screenshot (P)"></button>
-      <span class="tb-div" aria-hidden="true"></span>
-      <button class="btn icon sm" id="btn-more" type="button" aria-expanded="false" aria-controls="tb-more" title="More tools"></button>
+      <button class="btn icon sm" id="btn-more" type="button" aria-expanded="false" aria-controls="tb-more" title="Tools"></button>
       <span class="tb-more" id="tb-more">
+        <button class="btn" id="btn-measure" type="button" aria-pressed="false" title="Measure (M)" data-label="Measure"></button>
+        <button class="btn" id="btn-walk" type="button" aria-pressed="false" title="Walk mode (V)" data-label="Walk"></button>
+        <button class="btn" id="btn-shot" type="button" title="Screenshot (P)" data-label="Screenshot"></button>
+        <span class="tb-div" aria-hidden="true"></span>
         <button class="btn icon sm" id="btn-plan" type="button" aria-pressed="false" title="Floor plan (N)" data-label="Floor plan"></button>
         <button class="btn icon sm" id="btn-home" type="button" title="Frame model (F)" data-label="Frame the model"></button>
+        <button class="btn icon sm" id="btn-north" type="button" title="Face north" data-label="Face north"></button>
         <button class="btn icon sm" id="btn-fs" type="button" title="Fullscreen" data-label="Full screen"></button>
+        <button class="btn icon sm" id="btn-ui-m" type="button" title="Hide interface" data-label="Hide interface"></button>
         <button class="btn icon sm" id="btn-help-m" type="button" title="Help" data-label="Help"></button>
+        <button class="btn icon sm" id="btn-panel-m" type="button" aria-pressed="false" title="Toggle inspector" data-label="Inspector"></button>
       </span>
       <button class="btn icon ghost" id="btn-help" type="button" aria-pressed="false" title="Shortcuts"></button>
       <button class="btn icon ghost" id="btn-panel" type="button" aria-pressed="false" title="Toggle inspector"></button>
@@ -1125,6 +1175,12 @@ input:not([type=range]):not([type=checkbox]):not([type=color]):not([type=radio])
     <nav class="tabs" role="tablist" id="tabs" title="Tool rail"></nav>
     <div class="panel-body" id="panel-body"></div>
   </aside>
+
+  <nav class="mobile-dock" id="mobile-dock" aria-label="Controls">
+    <button type="button" class="dock-btn dock-round" id="dock-settings" aria-expanded="false" title="Settings" aria-label="Settings"></button>
+    <button type="button" class="dock-btn dock-pill" id="dock-tod" aria-expanded="false" title="Time of day" aria-label="Time of day"><span class="dock-lab">Time of day</span></button>
+    <button type="button" class="dock-btn dock-round" id="dock-mute" aria-pressed="true" title="Mute" aria-label="Mute"></button>
+  </nav>
 
   <main class="stage" id="stage">
     <div class="hs-layer" id="hs-layer"></div>

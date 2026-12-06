@@ -43,20 +43,38 @@ const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), stage = $('#stage'), body = $('#panel-body');
 const setBtn = (sel, ic, label) => { const b = $(sel); b.innerHTML = icon(ic) + (label ? `<span>${label}</span>` : ''); return b; };
 setBtn('#btn-measure', 'ruler', 'Measure'); setBtn('#btn-walk', 'walk', 'Walk');
+{
+  const tod = $('#dock-tod');
+  if (tod) tod.insertAdjacentHTML('afterbegin', icon('sun'));
+  const st = $('#dock-settings');
+  if (st) st.innerHTML = icon('gear');
+}
 setBtn('#btn-shot', 'camera', 'Screenshot'); setBtn('#btn-help', 'help'); setBtn('#btn-panel', 'panel');
 setBtn('#hs-prev', 'left'); setBtn('#hs-next', 'right'); setBtn('#tour-play', 'play'); setBtn('#btn-home', 'home'); setBtn('#btn-plan', 'plan'); setBtn('#btn-fs', 'expand');
-setBtn('#btn-more', 'more'); setBtn('#btn-help-m', 'help'); setBtn('#help-x', 'x');
+setBtn('#btn-more', 'more'); setBtn('#btn-help-m', 'help'); setBtn('#btn-panel-m', 'panel'); setBtn('#btn-north', 'up'); setBtn('#btn-ui-m', 'eye'); setBtn('#help-x', 'x');
 // Phones: the second half of the Toolbar folds into a short menu behind the More button.
 {
   const bar = document.querySelector('.top-actions'), more = $('#btn-more');
   const open = (v) => { bar.classList.toggle('open', v); more.setAttribute('aria-expanded', String(v)); };
   more.addEventListener('click', (e) => { e.stopPropagation(); open(!bar.classList.contains('open')); });
-  $('#tb-more').addEventListener('click', () => open(false)); // choosing something closes it
+  // Tour strip stays open; other More items still close the menu after a tap.
+  $('#tb-more').addEventListener('click', (e) => { if (!e.target.closest?.('#nav-hud')) open(false); });
   addEventListener('pointerdown', (e) => { if (bar.classList.contains('open') && !bar.contains(e.target)) open(false); }, true);
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.classList.contains('open')) { open(false); more.focus(); } });
   $('#btn-help-m').addEventListener('click', () => $('#btn-help').click());
+  $('#btn-panel-m')?.addEventListener('click', () => $('#btn-panel').click());
   $('#help-x').addEventListener('click', () => $('#btn-help').click());
   if (!document.fullscreenEnabled) $('#btn-fs').hidden = true; // iPhones cannot put a page full screen
+  // Tour / hotspot controls sit in More on narrow screens; beside the sundial on desktop.
+  const nav = $('#nav-hud'), slot = $('#tb-more'), sundial = $('#sundial-hud');
+  const narrow = matchMedia('(max-width: 680px)');
+  const placeTour = () => {
+    if (!nav || !slot || !sundial) return;
+    if (narrow.matches) slot.prepend(nav);
+    else sundial.append(nav);
+  };
+  placeTour();
+  narrow.addEventListener('change', placeTour);
 }
 // Touch screens have no pointer to hover with, and small screens have no room for half measures.
 const TOUCH = matchMedia('(pointer: coarse)');
@@ -1640,9 +1658,14 @@ function syncTourFX() {
   viewer.holdEffects = !!((tour.playing && S.fx.tourFX) || S.cam.autoRotate);
   viewer.requestRender(2);
 }
-tour.addEventListener('change', () => { syncTourFX(); buildTourBar(); syncSpinStop(); if (activeTab === 'tour') refresh(); $('#tour-hud').hidden = !tour.playing; $('#tour-play').innerHTML = icon(tour.playing ? 'pause' : 'play');
+tour.addEventListener('change', () => {
+  syncTourFX(); buildTourBar(); syncSpinStop(); if (activeTab === 'tour') refresh();
+  $('#tour-hud').hidden = !tour.playing;
+  $('#tour-play').innerHTML = icon(tour.playing ? 'pause' : 'play');
   $('#nav-hud').classList.toggle('playing', tour.playing); // keep the button in view while a tour runs
-  persistSoon(); });
+  if (tour.playing) setBottomSheet(null); // tour bar owns the bottom; close Time of day / Settings
+  persistSoon();
+});
 // The progress line is one length per view, each in that view's hotspot colour, so a glance says which part
 // of the tour is playing without reading the clock. A tour built from plain views has no colours to take, so
 // those lengths use the accent and the count beside them says which view of how many.
@@ -2498,9 +2521,39 @@ $('#walk-jump').addEventListener('click', () => walk.jump());
 }
 $('#walk-spray').addEventListener('click', () => walk.sprayNow());
 $('#walk-aim').addEventListener('click', () => { if (!walk.armed) walk.setArmed(true); walk.setAiming(!walk.aiming); $('#walk-aim').setAttribute('aria-pressed', String(walk.aiming)); });
-function syncSoundBtn() { const b = $('#walk-sound'); const on = !walk.sound.muted && walk.sound.vol > 0; b.textContent = on ? 'Sound on' : 'Muted'; b.setAttribute('aria-pressed', String(on)); }
-$('#walk-sound').addEventListener('click', () => { walk.sound.setMuted(!walk.sound.muted); syncAmbient(); if (!walk.sound.muted && walk.sound.vol === 0) walk.sound.setVolume(0.7); syncSoundBtn(); if (activeTab === 'tour') refresh(); });
+function syncSoundBtn() {
+  const on = !walk.sound.muted && walk.sound.vol > 0;
+  const b = $('#walk-sound');
+  if (b) { b.textContent = on ? 'Sound on' : 'Muted'; b.setAttribute('aria-pressed', String(on)); }
+  const dock = $('#dock-mute');
+  if (dock) {
+    dock.innerHTML = icon(on ? 'volume' : 'mute');
+    dock.setAttribute('aria-pressed', String(on));
+    dock.title = on ? 'Mute' : 'Unmute';
+    dock.setAttribute('aria-label', on ? 'Mute' : 'Unmute');
+  }
+}
+function toggleMute() {
+  walk.sound.setMuted(!walk.sound.muted); syncAmbient();
+  if (!walk.sound.muted && walk.sound.vol === 0) walk.sound.setVolume(0.7);
+  syncSoundBtn(); if (activeTab === 'tour') refresh();
+}
+$('#walk-sound').addEventListener('click', toggleMute);
+$('#dock-mute')?.addEventListener('click', toggleMute);
 syncSoundBtn();
+function setBottomSheet(which) {
+  // Only one bottom sheet: 'tod', 'settings', or null. Tour progress yields while a sheet is open.
+  const todOn = which === 'tod', setOn = which === 'settings';
+  app.classList.toggle('tod-open', todOn);
+  app.classList.toggle('settings-open', setOn);
+  $('#dock-tod')?.setAttribute('aria-expanded', String(todOn));
+  $('#dock-settings')?.setAttribute('aria-expanded', String(setOn));
+}
+{
+  const tod = $('#dock-tod'), set = $('#dock-settings');
+  tod?.addEventListener('click', () => setBottomSheet(app.classList.contains('tod-open') ? null : 'tod'));
+  set?.addEventListener('click', () => setBottomSheet(app.classList.contains('settings-open') ? null : 'settings'));
+}
 {
   const fb = $('#walk-fire');
   fb.addEventListener('pointerdown', (e) => { e.preventDefault(); fb.setPointerCapture(e.pointerId); if (!walk.armed) walk.setArmed(true); walk.trigger = true; });
@@ -2515,7 +2568,9 @@ function togglePanel(force) {
   const show = force ?? app.classList.contains('no-panel');
   app.classList.toggle('no-panel', !show);
   if (!show) levels.show(null); else if (activeTab === 'scene') refresh(); // level planes go with the pane
+  if (show) setBottomSheet(null); // inspector sheet owns the bottom while open
   $('#btn-panel').setAttribute('aria-pressed', String(show));
+  $('#btn-panel-m')?.setAttribute('aria-pressed', String(show));
 }
 $('#btn-panel').addEventListener('click', () => togglePanel());
 $('#btn-home').addEventListener('click', () => viewer.fitView());
@@ -2540,15 +2595,34 @@ for (const [sel, ic] of [['#tabs', 'gear'], ['#sundial-hud', 'sun'], ['#minimap-
   const g = $(sel); g.classList.add('grp'); g.prepend(h('span', { class: 'mini', 'aria-hidden': 'true', html: icon(ic) }));
 }
 let uiStep = 0;
-$('#btn-ui').addEventListener('click', () => {
-  uiStep = (uiStep + 1) % 3;
-  // The folded state opens on hover, which touch screens and small windows lack: there the eye just hides and shows.
+function setUiStep(step) {
+  uiStep = ((step % 3) + 3) % 3;
   if (uiStep === 1 && (TOUCH.matches || innerWidth <= 680)) uiStep = 2;
   app.classList.toggle('ui-min', uiStep === 1);
   app.classList.toggle('ui-hidden', uiStep === 2);
-  const b = $('#btn-ui'), what = ['Shrink interface', 'Hide interface', 'Show interface'][uiStep];
+  const b = $('#btn-ui');
+  const what = uiStep === 2 ? 'Show interface' : (innerWidth <= 680 || TOUCH.matches ? 'Face north' : ['Shrink interface', 'Hide interface', 'Show interface'][uiStep]);
   b.title = what; b.setAttribute('aria-label', APP_NAME + ': ' + what.toLowerCase());
+  const m = $('#btn-ui-m');
+  if (m) { m.setAttribute('data-label', uiStep === 2 ? 'Show interface' : 'Hide interface'); m.title = m.getAttribute('data-label'); }
+}
+function faceNorth() {
+  const t = viewer.controls.target, c = viewer.camera.position;
+  const off = c.clone().sub(t); const flat = Math.hypot(off.x, off.z);
+  const n = THREE.MathUtils.degToRad(S.sun.north);
+  const north = new THREE.Vector3(-Math.sin(n), 0, -Math.cos(n));
+  const pos = t.clone().addScaledVector(north, -flat); pos.y = c.y;
+  viewer.flyTo({ pos: pos.toArray(), target: t.toArray() }, 0.9);
+}
+$('#btn-ui').addEventListener('click', () => {
+  // Rocket tip is the north marker: tap faces north. If chrome is hidden, first tap brings it back.
+  if (app.classList.contains('ui-hidden')) { setUiStep(0); return; }
+  if (innerWidth <= 680 || TOUCH.matches) { faceNorth(); return; }
+  setUiStep(uiStep + 1);
 });
+$('#btn-ui-m')?.addEventListener('click', () => setUiStep(app.classList.contains('ui-hidden') ? 0 : 2));
+$('#btn-north')?.addEventListener('click', faceNorth);
+setUiStep(0);
 // Full screen takes the whole interface, not just the view. Fullscreen renders the chosen element and its
 // descendants and nothing else, so asking for the stage alone left the top bar, the logo and the inspector
 // outside the picture - there was no way to drive the thing once you were in it. The logo still collapses the
@@ -2565,14 +2639,7 @@ if (spinStop) {
 }
 function syncSpinStop() { const b = document.getElementById('spin-stop'); if (b) b.hidden = !S.cam.autoRotate || tour.playing; }
 viewer.addEventListener('projection', () => refresh());
-$('#compass').addEventListener('click', () => {
-  const t = viewer.controls.target, c = viewer.camera.position;
-  const off = c.clone().sub(t); const flat = Math.hypot(off.x, off.z);
-  const n = THREE.MathUtils.degToRad(S.sun.north);
-  const north = new THREE.Vector3(-Math.sin(n), 0, -Math.cos(n));
-  const pos = t.clone().addScaledVector(north, -flat); pos.y = c.y;
-  viewer.flyTo({ pos: pos.toArray(), target: t.toArray() }, 0.9);
-});
+$('#compass').addEventListener('click', faceNorth);
 
 // Joystick (touch walk)
 {
@@ -2588,6 +2655,10 @@ $('#compass').addEventListener('click', () => {
 function closeMenus() {
   let any = false;
   if (!app.classList.contains('no-panel')) { togglePanel(false); any = true; }
+  if (app.classList.contains('tod-open') || app.classList.contains('settings-open')) {
+    setBottomSheet(null);
+    any = true;
+  }
   if (!$('#help').hidden) { $('#help').hidden = true; $('#btn-help').setAttribute('aria-pressed', 'false'); any = true; }
   if (!$('#hs-card').hidden) { hotspots.deselect(); any = true; }
   return any;
@@ -2653,6 +2724,8 @@ function syncHud() {
   $('#sd-range').value = S.sun.hour;
   $('#sd-time').textContent = fmt.time(S.sun.hour);
   $('#sd-date').textContent = fmt.day(S.sun.day);
+  const dockTod = $('#dock-tod'); if (dockTod) dockTod.hidden = !sky;
+  if (!sky && app.classList.contains('tod-open')) setBottomSheet(app.classList.contains('settings-open') ? 'settings' : null);
 }
 viewer.addEventListener('sun', (e) => {
   $('#sd-sun').textContent = `Sun ${Math.round(e.detail.el)}° · ${Math.round(e.detail.az)}°`;
@@ -2675,11 +2748,15 @@ function syncNav() {
   // Nothing to step through or play: the bar stays out of the way.
   $('#nav-hud').hidden = walk.active || (!n && !(tour.keys?.length > 1) && !tour.playing);
 }
-const rose = $('#compass-rose'), fwd = new THREE.Vector3();
+const rose = $('#compass-rose'), rocket = document.querySelector('.brand .logo .mark'), fwd = new THREE.Vector3();
+// Rocket nose sits ~14° above +X in the mark; −76° turns that tip to screen-up when the heading is north.
+const ROCKET_N = -76;
 viewer.addEventListener('frame', () => {
   viewer.camera.getWorldDirection(fwd);
   const thc = Math.atan2(fwd.x, -fwd.z), thn = -THREE.MathUtils.degToRad(S.sun.north);
-  rose.setAttribute('transform', `rotate(${THREE.MathUtils.radToDeg(thn - thc).toFixed(1)} 22 22)`);
+  const deg = THREE.MathUtils.radToDeg(thn - thc);
+  if (rose) rose.setAttribute('transform', `rotate(${deg.toFixed(1)} 22 22)`);
+  if (rocket) rocket.style.transform = `rotate(${(deg + ROCKET_N).toFixed(1)}deg)`;
 });
 // Quests count what the app does, and the few things nothing fires an event for - ground covered on foot,
 // walking into a creature, a car left standing - are read here, once a frame.

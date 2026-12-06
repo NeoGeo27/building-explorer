@@ -94,7 +94,7 @@ export function defaultSettings() {
     tone: { map: 'Neutral', ev: 0.3, autoEV: true, indoorEV: 0.7 },
     fx: { ao: true, aoRadius: 0.55, aoIntensity: 1.0, aoInterior: 0.45, bloom: true, bloomStrength: 0.22, bloomRadius: 0.3, bloomThreshold: 1.6, dof: false, focus: 12, dofNear: 0.4, dofFar: 0.5, ssr: true, ssrStrength: 0.6, bleed: true, bleedStrength: 1.0, shafts: false, shaftStrength: 1.6, shaftDust: 0.4, fstop: 2.8, vignette: 0.28, ca: 0.15, grain: 0.035, sharpen: 0.25, clarity: 0.35, sat: 1.04, contrast: 1.04, bright: 0, temp: 0, tint: 0, smaa: true, refine: true, ambient: true, ambientVol: 0.6, birds: true, birdCount: 7, grass: true, grassHeight: 0.07, grassDensity: 30, grassWeeds: 0, grassFlowers: 0, flare: true, flareStrength: 1, tourFX: false },
     scene: { fog: 0.0028, weather: 'none', dust: false, lensRain: 0.3, storm: 0, gloom: 0.45, snow: 0.6, snowSheen: 0.35, snowRoad: 0.15, snowSeed: 0, interior: true, dim: 1, reach: 1, exterior: 'auto', autoPBR: true, portals: true, portalLight: 1, flip: [false, false, false] },
-    cam: { focal: 28, verticals: true, autoRotate: false, quality: 'high', glass: 'fast', lightBudget: 8, plan: false, hsFly: true, projection: 'perspective' },
+    cam: { focal: 28, verticals: false, autoRotate: false, quality: 'high', glass: 'fast', lightBudget: 8, plan: false, hsFly: true, projection: 'perspective' },
     ground: 'auto', groundY: 0, // groundY: the ground plane's height, metres (to sit at the building's base)
     section: { on: false, axis: 'y', height: 2.4, x: 0, z: 0, ax: 0, az: 0, flip: false, caps: true, hatched: false }, // ax, az: the Side and Front cuts turned about the vertical, degrees
     plan: { levels: [] },
