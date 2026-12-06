@@ -1345,7 +1345,7 @@ function paneEffects(p) {
       onInput: (v) => { S.fx.grassFlowers = v; viewer.requestRender(); }, onChange: () => persistSoon() });
   }
   toggle(s, { label: 'Ambient sound', hint: 'An outdoor evening in the background: birds, a breeze, the neighbourhood far off. Quieter and duller when the camera is indoors. Starts with your first click or tap.', value: S.fx.ambient !== false, onChange: (v) => { S.fx.ambient = v; if (v && !walk.sound.muted) walk.sound.ensure(); syncAmbient(); persistSoon(); refresh(); } });
-  if (S.fx.ambient !== false) slider(s, { label: 'Ambient volume', min: 0, max: 1, step: 0.01, value: S.fx.ambientVol ?? 0.6, def: 0.6, fmt: fmt.pct, onInput: (v) => { S.fx.ambientVol = v; syncAmbient(); }, onChange: () => persistSoon() });
+  if (S.fx.ambient !== false) slider(s, { label: 'Ambient volume', hint: 'Also sets how loud footsteps and vehicles are.', min: 0, max: 1, step: 0.01, value: S.fx.ambientVol ?? 0.6, def: 0.6, fmt: fmt.pct, onInput: (v) => { S.fx.ambientVol = v; syncAmbient(); }, onChange: () => persistSoon() });
   toggle(s, { label: 'Dust in the air', hint: 'Slow drifting motes, best in sunlit interiors.', value: S.scene.dust, onChange: (v) => { S.scene.dust = v; weather.set(S.scene.weather, v); } });
 
   // Doors, windows and the camera live here rather than under Scene: they are things done to the view of

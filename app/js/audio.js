@@ -47,6 +47,9 @@ export class Sound {
     const makeup = ctx.createGain(); makeup.gain.value = 1.35;
     this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : this.vol;
     this.master.connect(comp); comp.connect(makeup); makeup.connect(ctx.destination);
+    // Footsteps and vehicles share the ambient slider. The bed has its own gain on top of this.
+    this.sceneBus = ctx.createGain(); this.sceneBus.gain.value = this.sceneLevel ?? 0.6;
+    this.sceneBus.connect(this.master);
     // White noise source material, reused from random offsets.
     const n = ctx.sampleRate * 2, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
@@ -120,6 +123,7 @@ export class Sound {
         .catch(() => { /* no ambience: everything else still works */ }).finally(() => { this.ambLoading = false; });
     }
     const t = this.ctx.currentTime, k = this.ambInside || 0;
+    this.setSceneLevel(level);
     this.ambOut.gain.cancelScheduledValues(t);
     this.ambOut.gain.setTargetAtTime(on ? level * (1 - 0.55 * k) : 0, t, on ? 0.9 : 0.35);
     this.ambLP.frequency.setTargetAtTime(18000 * Math.pow(900 / 18000, k), t, 0.4);
@@ -139,6 +143,11 @@ export class Sound {
   }
   // 0 outdoors … 1 indoors.
   setAmbientInside(k) { if (k === this.ambInside) return; this.ambInside = k; if (this.ctx && this.ambOut) this.setAmbient(this.ambOn, this.ambLevel); }
+  // Footsteps and cars follow the ambient slider (0–1). The bed itself is quieter indoors on top of this.
+  setSceneLevel(level) {
+    this.sceneLevel = Math.max(0, Math.min(1, level));
+    if (this.sceneBus && this.ctx) this.sceneBus.gain.setTargetAtTime(this.sceneLevel, this.ctx.currentTime, 0.05);
+  }
 
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : v, this.ctx.currentTime, 0.02); this.save(); }
   setMuted(m) { this.muted = m; if (m) this.ctx?.suspend?.().catch(() => {}); else this.ensure(); if (!m && this.ambOn && this.ctx && !this.ambTimer && this.ambBuf) { (this.ambLive || []).forEach((n) => { try { n.stop(); } catch (e) { /* ended */ } }); this.ambLive = []; this.ambPass(); } if (this.master) this.master.gain.setTargetAtTime(m ? 0 : this.vol, this.ctx.currentTime, 0.02); this.save(); }
@@ -158,7 +167,7 @@ export class Sound {
     this.lp = { x: p.x, y: p.y, z: p.z };
   }
   // A voice: input → (3D panner) → dry to master + send to reverb.
-  voice(at, wet = 0.25, gain = 1) {
+  voice(at, wet = 0.25, gain = 1, bus = null) {
     const ctx = this.ctx, inp = ctx.createGain(); inp.gain.value = gain;
     let out = inp;
     if (at) {
@@ -167,7 +176,7 @@ export class Sound {
       if (p.positionX) { p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; } else p.setPosition(at.x, at.y, at.z);
       inp.connect(p); out = p;
     }
-    out.connect(this.master);
+    out.connect(bus || this.master);
     if (wet > 0) { const s = ctx.createGain(); s.gain.value = wet; out.connect(s); s.connect(this.verbIn); }
     return inp;
   }
@@ -251,7 +260,7 @@ export class Sound {
     const t = this.ctx.currentTime + 0.002, k = rnd(0.95, 1.05) * (side ? 1.02 : 0.98);
     if (this.stepBuf && gait !== 'crawl') {
       // Walking plays the take as recorded; running a little brighter and harder, cut shorter; creeping soft.
-      const v = this.voice(at, this.closeWet(), 0.55);
+      const v = this.voice(at, this.closeWet(), 0.55, this.sceneBus);
       const G = { run: [rnd(1.0, 1.06), 1.25, 0.26], walk: [rnd(0.95, 1.02), 0.8, 0.36], crouch: [rnd(0.9, 0.96), 0.4, 0.3] }[gait] || [1, 0.8, 0.36];
       let dest = v;
       if (gait === 'crouch') { const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.connect(v); dest = lp; }
@@ -260,7 +269,7 @@ export class Sound {
     }
     // Synthesised steps (crawling, or until the recording has loaded).
     const lvl = 1.4 * ({ crawl: 0.3, crouch: 0.42, walk: 0.62, run: 0.95 }[gait] || 0.6);
-    const v = this.voice(at, this.closeWet(), lvl);
+    const v = this.voice(at, this.closeWet(), lvl, this.sceneBus);
     if (gait === 'crawl') {
       this.noise(v, t, { type: 'bandpass', f: 1200 * k, q: 0.5, attack: 0.03, decay: 0.16, gain: 0.25 }); // scuff
       this.tone(v, t, { f0: 140, f1: 70, dur: 0.06, gain: 0.12 });
@@ -281,24 +290,24 @@ export class Sound {
   land(at, k, surface) {
     if (!this.on) return;
     const t = this.ctx.currentTime + 0.002;
-    if (this.landBuf) { this.playBuf(this.landBuf, this.voice(at, this.closeWet(), 0.35 + 0.75 * Math.min(1, k)), t, rnd(0.95, 1.04) - 0.05 * k); return; }
+    if (this.landBuf) { this.playBuf(this.landBuf, this.voice(at, this.closeWet(), 0.35 + 0.75 * Math.min(1, k), this.sceneBus), t, rnd(0.95, 1.04) - 0.05 * k); return; }
     if (this.stepBuf) {
       // Both feet, a moment apart, heavier and lower than a step, with a little body thud underneath.
-      const v = this.voice(at, this.closeWet(), 0.6 * Math.min(1.3, 0.5 + k)), level = this.stepLevel(surface);
+      const v = this.voice(at, this.closeWet(), 0.6 * Math.min(1.3, 0.5 + k), this.sceneBus), level = this.stepLevel(surface);
       this.stepSample(v, t, { surface, rate: rnd(0.86, 0.92), gain: level, len: 0.3 });
       this.stepSample(v, t + rnd(0.018, 0.035), { surface, rate: rnd(0.86, 0.92), gain: 0.8 * level, len: 0.3 });
       this.tone(v, t, { f0: 95, f1: 40, dur: 0.16, gain: 0.6 * k });
       return;
     }
-    const v = this.voice(at, this.closeWet(), 2.2 * Math.min(1, 0.35 + k));
+    const v = this.voice(at, this.closeWet(), 2.2 * Math.min(1, 0.35 + k), this.sceneBus);
     this.tone(v, t, { f0: 110, f1: 38, dur: 0.22, gain: 0.7 });
     this.noise(v, t, { type: surface === 'grass' ? 'bandpass' : 'lowpass', f: surface === 'grass' ? 2000 : 1500, q: 0.5, decay: 0.12, gain: 0.45 });
   }
   jump(at) {
     if (!this.on) return;
     const t = this.ctx.currentTime + 0.002;
-    if (this.jumpBuf) { this.playBuf(this.jumpBuf, this.voice(at, this.closeWet(), 0.7), t, rnd(0.96, 1.05)); return; }
-    const v = this.voice(at, this.closeWet(), 3.5);
+    if (this.jumpBuf) { this.playBuf(this.jumpBuf, this.voice(at, this.closeWet(), 0.7, this.sceneBus), t, rnd(0.96, 1.05)); return; }
+    const v = this.voice(at, this.closeWet(), 3.5, this.sceneBus);
     if (this.stepBuf) this.stepSample(v, t, { surface: this.lastSurface || 'hard', rate: rnd(1.02, 1.08), gain: 0.07, len: 0.12 }); // pushing off
     else this.noise(v, t, { type: 'bandpass', f: 1600, q: 0.6, decay: 0.05, gain: 0.25 });
     this.tone(v, t, { type: 'sawtooth', f0: 180, f1: 520, dur: 0.14, gain: 0.05, lp: 1800 });
@@ -410,12 +419,12 @@ export class Sound {
     const t = this.ctx.currentTime + 0.005 + this.delayFor(at);
     if (this.crashBuf) {
       // The recording, louder and a shade lower for a harder blow, and never quite the same twice.
-      const v = this.voice(at, 0.3, 0.25 + 1.1 * k), src = this.ctx.createBufferSource();
+      const v = this.voice(at, 0.3, 0.25 + 1.1 * k, this.sceneBus), src = this.ctx.createBufferSource();
       src.buffer = this.crashBuf; src.playbackRate.value = rnd(0.94, 1.05) - 0.08 * k;
       src.connect(v); src.start(t);
       return;
     }
-    const v = this.voice(at, 0.4, 1.4 + 2 * k);
+    const v = this.voice(at, 0.4, 1.4 + 2 * k, this.sceneBus);
     this.tone(v, t, { f0: 85, f1: 38, dur: 0.35, gain: 0.8 });
     this.noise(v, t, { type: 'bandpass', f: 900, q: 0.7, decay: 0.3, gain: 0.6 });
     for (let i = 0; i < 4; i++) this.tone(v, t + rnd(0, 0.12), { type: 'triangle', f0: rnd(300, 900), dur: rnd(0.15, 0.35), gain: 0.07 });
@@ -472,7 +481,7 @@ Sound.prototype.engineLoop = function (at) {
   p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 4; p.rolloffFactor = 1; p.maxDistance = 400;
   const setPos = (q, tt) => { if (p.positionX) { p.positionX.setTargetAtTime(q.x, tt, 0.03); p.positionY.setTargetAtTime(q.y, tt, 0.03); p.positionZ.setTargetAtTime(q.z, tt, 0.03); } else p.setPosition(q.x, q.y, q.z); };
   if (at) setPos(at, t);
-  out.connect(p); p.connect(this.master);
+  out.connect(p); p.connect(this.sceneBus || this.master);
   const send = ctx.createGain(); send.gain.value = 0.06; p.connect(send); send.connect(this.verbIn);
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 400; lp.Q.value = 2.5;
   const saw = ctx.createOscillator(); saw.type = 'sawtooth'; saw.frequency.value = 28;
@@ -523,7 +532,7 @@ Sound.prototype.motorLoop = function (at) {
   p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 2.5; p.rolloffFactor = 1.2; p.maxDistance = 200;
   const setPos = (q, tt) => { if (p.positionX) { p.positionX.setTargetAtTime(q.x, tt, 0.03); p.positionY.setTargetAtTime(q.y, tt, 0.03); p.positionZ.setTargetAtTime(q.z, tt, 0.03); } else p.setPosition(q.x, q.y, q.z); };
   if (at) setPos(at, t);
-  out.connect(p); p.connect(this.master);
+  out.connect(p); p.connect(this.sceneBus || this.master);
   const hum = ctx.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = 45;
   const sub = ctx.createOscillator(); sub.type = 'sine'; sub.frequency.value = 22.5;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; lp.Q.value = 1.2;
@@ -569,7 +578,7 @@ Sound.prototype.bell = function (at) {
   const ctx = this.ctx, t0 = ctx.currentTime;
   const p = ctx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 3; p.rolloffFactor = 1;
   if (at) { if (p.positionX) { p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; } else p.setPosition(at.x, at.y, at.z); }
-  p.connect(this.master);
+  p.connect(this.sceneBus || this.master);
   const send = ctx.createGain(); send.gain.value = 0.25; p.connect(send); send.connect(this.verbIn);
   for (const [dt, amp] of [[0, 0.5], [0.16, 0.42]]) {
     const t = t0 + dt;
@@ -592,7 +601,7 @@ Sound.prototype.hornLoop = function (at) {
   p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.rolloffFactor = 1; p.maxDistance = 600;
   const setPos = (q, tt) => { if (p.positionX) { p.positionX.setTargetAtTime(q.x, tt, 0.03); p.positionY.setTargetAtTime(q.y, tt, 0.03); p.positionZ.setTargetAtTime(q.z, tt, 0.03); } else p.setPosition(q.x, q.y, q.z); };
   if (at) setPos(at, t);
-  out.connect(p); p.connect(this.master);
+  out.connect(p); p.connect(this.sceneBus || this.master);
   const send = ctx.createGain(); send.gain.value = 0.18; p.connect(send); send.connect(this.verbIn);
   const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.9;
   const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 280;
