@@ -42,9 +42,9 @@ function kindOf(o) {
 }
 
 // On a freshly loaded model (before parts are combined): mark doors and windows so they stay separate.
-// Every mesh under the element is flagged so mergeStatic leaves the whole opening alone until setup() has
-// read frames and sashes together; releaseStaticsForMerge() then clears the flag on everything that does not
-// move, so a second merge can fold frames and fixed panes back into the building.
+// Every mesh under the element is flagged so mergeStatic leaves the whole opening alone. setup() then
+// packs frames and fixed panes itself. Do not run mergeStatic again afterwards — that copied those
+// triangles into the building while the packed frames were still drawn.
 export function tagOpenings(root) {
   const found = [];
   root.traverse((o) => {

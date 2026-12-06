@@ -1972,16 +1972,7 @@ async function handleFiles(list, opts = {}) {
     npcs.sync();
     viewer.setUnits(viewer.unit, viewer.upZ, false); // mirroring saved with this model
     if (!saved?.S?.openings) S.openings = { on: true, windows: true, edit: {}, v: 2 };
-    openings.setup(); // doors and windows that open (read once the model is in place)
-    // Fold frames and fixed panes back into the building so only moving leaves stay as extra draw calls.
-    if (openings.list.length) {
-      openings.releaseStaticsForMerge();
-      loading.set('Combining frames for speed', 0.925);
-      await new Promise((r) => setTimeout(r, 20));
-      const absorbed = mergeStatic(viewer.model || res.object, { flat: !!viewer.isPhone });
-      if (mergeInfo && absorbed) mergeInfo = { before: mergeInfo.before, after: absorbed.after, depth: absorbed.depth };
-      else if (absorbed) mergeInfo = absorbed;
-    }
+    openings.setup(); // doors and windows that open (read once the model is in place). Frames stay in that packed batch — a second mergeStatic here copied their triangles into the building as well.
     applyPhoneLiteRuntime();
     // Relief, roughness, metals, sheen and scattering the file did not carry (Materials › Enhance materials).
     autoPbr.forget();
@@ -2013,9 +2004,13 @@ async function handleFiles(list, opts = {}) {
       const [lat, lon, where] = siteLocation();
       loading.set(where ? 'Flying to ' + where : 'Flying in', 1);
       const end = viewer.getView();
-      viewer.flyTo(highAbove(end), 0);
+      // A project or saved view is already the shot to keep. Jumping out to the wide overview
+      // draws the whole model (refractive glass, full shadow map) and that view is what stays
+      // on screen until the globe dive is confirmed.
+      const wide = !opts.project && !saved?.view;
+      if (wide) viewer.flyTo(highAbove(end), 0);
       // Waits at country level for Enter before diving in.
-      await globe.arrive(lat, lon, { body: S.site.body || 'earth', confirm: true, title: viewer.modelInfo?.name || 'Your building', subtitle: where || '', onHandover: () => { viewer.flyTo(end, 2.4); loading.hide(); } });
+      await globe.arrive(lat, lon, { body: S.site.body || 'earth', confirm: true, title: viewer.modelInfo?.name || 'Your building', subtitle: where || '', onHandover: () => { viewer.flyTo(end, wide ? 2.4 : 0); loading.hide(); } });
     } else loading.hide();
     const I = viewer.modelInfo;
     toast(`${I.name}: ${big(I.tris)} triangles, ${I.materials} materials${found.cars ? `, ${found.cars} vehicle${found.cars === 1 ? '' : 's'}` : ''}${found.figures ? `, ${found.figures} ${found.figures === 1 ? 'person or animal' : 'people and animals'}` : ''}${res.unit !== 1 ? `, scaled from ${res.unit === 0.001 ? 'millimetres' : 'centimetres'}` : ''}${mergeInfo && mergeInfo.after < mergeInfo.before ? `. ${mergeInfo.before} parts combined into ${mergeInfo.after} for speed` : ''}${restored ? `. ${restored} edited material${restored === 1 ? '' : 's'} restored` : ''}.`);
