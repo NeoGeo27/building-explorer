@@ -215,7 +215,7 @@ export class Sound {
   }
   impact(at, kind) {
     if (!this.on) return;
-    const t = this.ctx.currentTime + 0.005 + this.delayFor(at), v = this.voice(at, 0.3, 2.2);
+    const t = this.ctx.currentTime + 0.005 + this.delayFor(at), v = this.voice(at, 0, 2.2);
     if (kind === 'glass') {
       this.noise(v, t, { type: 'highpass', f: 3500, decay: 0.14, gain: 0.35 });
       for (let i = 0; i < 6; i++) this.tone(v, t + rnd(0, 0.16), { type: 'sine', f0: rnd(2600, 6800), dur: rnd(0.08, 0.22), gain: rnd(0.04, 0.09) });
@@ -260,7 +260,7 @@ export class Sound {
     const t = this.ctx.currentTime + 0.002, k = rnd(0.95, 1.05) * (side ? 1.02 : 0.98);
     if (this.stepBuf && gait !== 'crawl') {
       // Walking plays the take as recorded; running a little brighter and harder, cut shorter; creeping soft.
-      const v = this.voice(at, this.closeWet(), 0.55, this.sceneBus);
+      const v = this.voice(at, 0, 0.55, this.sceneBus);
       const G = { run: [rnd(1.0, 1.06), 1.25, 0.26], walk: [rnd(0.95, 1.02), 0.8, 0.36], crouch: [rnd(0.9, 0.96), 0.4, 0.3] }[gait] || [1, 0.8, 0.36];
       let dest = v;
       if (gait === 'crouch') { const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.connect(v); dest = lp; }
@@ -269,7 +269,7 @@ export class Sound {
     }
     // Synthesised steps (crawling, or until the recording has loaded).
     const lvl = 1.4 * ({ crawl: 0.3, crouch: 0.42, walk: 0.62, run: 0.95 }[gait] || 0.6);
-    const v = this.voice(at, this.closeWet(), lvl, this.sceneBus);
+    const v = this.voice(at, 0, lvl, this.sceneBus);
     if (gait === 'crawl') {
       this.noise(v, t, { type: 'bandpass', f: 1200 * k, q: 0.5, attack: 0.03, decay: 0.16, gain: 0.25 }); // scuff
       this.tone(v, t, { f0: 140, f1: 70, dur: 0.06, gain: 0.12 });
@@ -290,24 +290,24 @@ export class Sound {
   land(at, k, surface) {
     if (!this.on) return;
     const t = this.ctx.currentTime + 0.002;
-    if (this.landBuf) { this.playBuf(this.landBuf, this.voice(at, this.closeWet(), 0.35 + 0.75 * Math.min(1, k), this.sceneBus), t, rnd(0.95, 1.04) - 0.05 * k); return; }
+    if (this.landBuf) { this.playBuf(this.landBuf, this.voice(at, 0, 0.35 + 0.75 * Math.min(1, k), this.sceneBus), t, rnd(0.95, 1.04) - 0.05 * k); return; }
     if (this.stepBuf) {
       // Both feet, a moment apart, heavier and lower than a step, with a little body thud underneath.
-      const v = this.voice(at, this.closeWet(), 0.6 * Math.min(1.3, 0.5 + k), this.sceneBus), level = this.stepLevel(surface);
+      const v = this.voice(at, 0, 0.6 * Math.min(1.3, 0.5 + k), this.sceneBus), level = this.stepLevel(surface);
       this.stepSample(v, t, { surface, rate: rnd(0.86, 0.92), gain: level, len: 0.3 });
       this.stepSample(v, t + rnd(0.018, 0.035), { surface, rate: rnd(0.86, 0.92), gain: 0.8 * level, len: 0.3 });
       this.tone(v, t, { f0: 95, f1: 40, dur: 0.16, gain: 0.6 * k });
       return;
     }
-    const v = this.voice(at, this.closeWet(), 2.2 * Math.min(1, 0.35 + k), this.sceneBus);
+    const v = this.voice(at, 0, 2.2 * Math.min(1, 0.35 + k), this.sceneBus);
     this.tone(v, t, { f0: 110, f1: 38, dur: 0.22, gain: 0.7 });
     this.noise(v, t, { type: surface === 'grass' ? 'bandpass' : 'lowpass', f: surface === 'grass' ? 2000 : 1500, q: 0.5, decay: 0.12, gain: 0.45 });
   }
   jump(at) {
     if (!this.on) return;
     const t = this.ctx.currentTime + 0.002;
-    if (this.jumpBuf) { this.playBuf(this.jumpBuf, this.voice(at, this.closeWet(), 0.7, this.sceneBus), t, rnd(0.96, 1.05)); return; }
-    const v = this.voice(at, this.closeWet(), 3.5, this.sceneBus);
+    if (this.jumpBuf) { this.playBuf(this.jumpBuf, this.voice(at, 0, 0.7, this.sceneBus), t, rnd(0.96, 1.05)); return; }
+    const v = this.voice(at, 0, 3.5, this.sceneBus);
     if (this.stepBuf) this.stepSample(v, t, { surface: this.lastSurface || 'hard', rate: rnd(1.02, 1.08), gain: 0.07, len: 0.12 }); // pushing off
     else this.noise(v, t, { type: 'bandpass', f: 1600, q: 0.6, decay: 0.05, gain: 0.25 });
     this.tone(v, t, { type: 'sawtooth', f0: 180, f1: 520, dur: 0.14, gain: 0.05, lp: 1800 });
@@ -419,12 +419,12 @@ export class Sound {
     const t = this.ctx.currentTime + 0.005 + this.delayFor(at);
     if (this.crashBuf) {
       // The recording, louder and a shade lower for a harder blow, and never quite the same twice.
-      const v = this.voice(at, 0.3, 0.25 + 1.1 * k, this.sceneBus), src = this.ctx.createBufferSource();
+      const v = this.voice(at, 0, 0.25 + 1.1 * k, this.sceneBus), src = this.ctx.createBufferSource();
       src.buffer = this.crashBuf; src.playbackRate.value = rnd(0.94, 1.05) - 0.08 * k;
       src.connect(v); src.start(t);
       return;
     }
-    const v = this.voice(at, 0.4, 1.4 + 2 * k, this.sceneBus);
+    const v = this.voice(at, 0, 1.4 + 2 * k, this.sceneBus);
     this.tone(v, t, { f0: 85, f1: 38, dur: 0.35, gain: 0.8 });
     this.noise(v, t, { type: 'bandpass', f: 900, q: 0.7, decay: 0.3, gain: 0.6 });
     for (let i = 0; i < 4; i++) this.tone(v, t + rnd(0, 0.12), { type: 'triangle', f0: rnd(300, 900), dur: rnd(0.15, 0.35), gain: 0.07 });
