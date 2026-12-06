@@ -1295,11 +1295,9 @@ export class Viewer extends EventTarget {
     // drop to the light pipeline, which is a choice about frame rate.
     const camMoving = now - (this.lastMotion || 0) < 200;
     this.camMoving = camMoving;
-    // On High the still-image passes stay on through walking, orbiting and pivoting, instead of switching off
-    // the moment the view moves. It costs frames, which is why it is High only: stepping down to Balanced
-    // puts the light path back. holdEffects does the same for a tour played for its looks.
-    // Phones: High never holds while moving (orbit stays on the light path); only an explicit holdEffects can.
-    const hold = this.isPhone ? !!this.holdEffects : (this.holdEffects || this.S.cam.quality === 'high');
+    // Drop the still-image stack while the view moves (AO / SMAA / etc.). holdEffects keeps it on for a
+    // tour or auto-rotate meant to be watched — matching the older lighter deploy, not “High = always on”.
+    const hold = !!this.holdEffects;
     const moving = camMoving && !hold;
     if (moving !== !!this.motionMode) this.setMotionMode(moving);
     const need = this.renderFrames > 0 || this.animating.size > 0 || this.mixers.length > 0
@@ -1404,9 +1402,9 @@ export class Viewer extends EventTarget {
   // seen from below the puddles' surface, at reduced size, and the wet materials look their reflection up in it.
   // One level plane per frame, at the height of the puddled ground in view. Only while such puddles are in view.
   // Not on the Fast quality setting (which the app also steps down to by itself when frames run slow).
-  // Phones keep a Vercel-era still stack (GTAO + bloom + SMAA). SSR, bounced light, refine, puddle mirrors
-  // and PCSS penumbra are desktop-only — they are why Balanced/High felt far heavier than the older build.
-  phoneStillLite() { return !!this.isPhone; }
+  // Vercel-era still stack (GTAO + bloom + SMAA): cold start sets liteStill. Phones always stay on it.
+  // Opting into SSR / bounce / refine / refractive glass / etc. clears liteStill on desktop.
+  phoneStillLite() { return !!this.isPhone || !!this.liteStill; }
 
   mirrorAllowed() {
     if (this.phoneStillLite()) return false;

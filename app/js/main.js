@@ -122,24 +122,33 @@ if (viewer.isPhone) {
   if (viewer.dyn) { viewer.dyn.scale = 1; viewer.dyn.slow = 0; }
 }
 
-// Phone lite: match the lighter cold-start of older builds — fast glass, no staged demo extras, fewer live systems.
-// Desktop keeps the full feature set. Does not override the user's Render quality choice.
-function applyPhoneLiteSettings() {
-  if (!viewer.isPhone) return;
+// Cold-start lite still stack (older Claude/Vercel feel): GTAO + bloom + SMAA, fast glass, capped shadows.
+// Same project JSON can request more; we strip the heavy runtime cost until the user opts back in.
+// Does not override the user's Render quality choice (Fast / Balanced / High).
+function applyLiteStillStack() {
+  viewer.liteStill = true;
   S.cam.glass = 'fast';
-  S.fx.birds = false;
-  S.fx.birdCount = 0;
-  S.fx.grass = false;
-  // Still-frame stack matches the older lighter build: GTAO + bloom + SMAA only (viewer also hard-gates these).
   S.fx.ssr = false;
   S.fx.bleed = false;
   S.fx.shafts = false;
   S.fx.dof = false;
   S.fx.refine = false;
-  S.scene.portals = false;
-  S.scene.autoPBR = false;
+  if ((S.sun.shadowRes || 0) > 4096) S.sun.shadowRes = 4096;
+  if (!S.cam.lightBudget) S.cam.lightBudget = 8; // 0 = shade every fitting
+  S.sun.penumbra = 0; // no PCSS contact-hardening
+  if (viewer.isPhone) {
+    S.fx.birds = false;
+    S.fx.birdCount = 0;
+    S.fx.grass = false;
+    S.scene.portals = false;
+    S.scene.autoPBR = false;
+  }
 }
-applyPhoneLiteSettings();
+function leaveLiteStill() {
+  if (!viewer.liteStill || viewer.isPhone) return;
+  viewer.liteStill = false;
+}
+applyLiteStillStack();
 
 // Still slow after the start (frames take too long for several seconds): one step lighter, once per step.
 viewer.addEventListener('slow', () => {
@@ -212,7 +221,7 @@ function applySettings(saved) {
   mergeDeep(def, saved);
   for (const k of Object.keys(def)) { if (typeof def[k] === 'object') Object.assign(S[k], def[k]); else S[k] = def[k]; }
   S.cam.quality = deviceQuality(); // this device's quality, whatever the model was saved with
-  applyPhoneLiteSettings(); // phone keeps lite overrides even if a saved/desktop project asked for more
+  applyLiteStillStack(); // cold-start lite stack even if a saved project asked for refractive / SSR / all lights
   viewer.applyAll(); viewer.applySection(); viewer.applyInteriorLights(); viewer.applyFog();
   weather.set(S.scene.weather, S.scene.dust);
   syncHud();
@@ -401,7 +410,7 @@ weather.occluders = () => props.items.filter((i) => i.asset.kind === 'car').map(
 const grass = new Grass(viewer);
 function applyPhoneLiteRuntime() {
   if (!viewer.isPhone) return;
-  applyPhoneLiteSettings();
+  applyLiteStillStack();
   walk.people.setEnabled(false);
   birds.setEnabled(false);
   birds.setCount(0);
@@ -825,10 +834,10 @@ function paneScene(p) {
   segmented(s, { label: 'Render quality', value: S.cam.quality,
     hint: viewer.isPhone
       ? 'Fast is 1× with lighter shadows. Balanced and High use up to 1.5× render size and 4096 soft sun shadows, still on the lighter stack (ambient occlusion, bloom, smooth edges — no puddle mirrors, screen reflections, bounced light, or refine). Heavy passes always drop while you move.'
-      : 'How much work goes into each frame. High keeps ambient occlusion, reflections, bounced light and bloom running even while you walk or swing the view around, rather than switching them off the moment anything moves; Balanced and Fast drop to a lighter pipeline while the view moves and bring the full picture back when it settles. This belongs to this device and is remembered here, not saved with the model.',
+      : 'How much work goes into each frame. While you move, heavy passes drop and come back when the view settles. Cold start uses the lighter still stack (ambient occlusion, bloom, smooth edges); turn on reflections, bounced light, refractive glass or similar under Effects / Light when you want the full look. This belongs to this device and is remembered here, not saved with the model.',
     options: [['performance', 'Fast'], ['balanced', 'Balanced'], ['high', 'High']],
     onChange: (v) => { S.cam.quality = v; lsSet(storeKey('quality'), v); viewer.applyQuality(); persistSoon(); } });
-  select(s, { label: 'Fixture lights shaded', value: String(S.cam.lightBudget || 0), options: [['4', '4 nearest per type'], ['8', '8 nearest per type'], ['16', '16 nearest per type'], ['0', 'All lights']], onChange: (v) => { S.cam.lightBudget = +v; viewer.lightsDirty = true; viewer.requestRender(); persistSoon(); } });
+  select(s, { label: 'Fixture lights shaded', value: String(S.cam.lightBudget || 0), options: [['4', '4 nearest per type'], ['8', '8 nearest per type'], ['16', '16 nearest per type'], ['0', 'All lights']], onChange: (v) => { S.cam.lightBudget = +v; if (+v === 0) leaveLiteStill(); viewer.lightsDirty = true; viewer.requestRender(); persistSoon(); } });
   s.append(h('small', { style: 'color:var(--faint);font-size:11px;margin-top:-6px', text: 'Every shaded light costs time on every pixel. The nearest and brightest fittings are kept as you move.' }));
   const perf = h('div', { class: 'keys', id: 'perf-readout' });
   s.append(perf);
@@ -1102,7 +1111,7 @@ function paneLight(p) {
     // Glass belongs with reflections: how a window is drawn and what it shows are one decision.
     segmented(rs, { label: 'Glass', value: S.cam.glass, options: [['fast', 'Fast'], ['refractive', 'Refractive']],
       hint: 'Fast glass tints and reflects. Refractive glass also bends what is behind it and redraws the whole scene through every pane, which roughly halves the frame rate.',
-      onChange: (v) => { S.cam.glass = v; viewer.applyGlass(); persistSoon(); refresh(); } });
+      onChange: (v) => { S.cam.glass = v; if (v === 'refractive') leaveLiteStill(); viewer.applyGlass(); persistSoon(); refresh(); } });
     toggle(rs, { label: 'Reflect an environment map', hint: 'The sun and sky go on lighting the building, but glass and metal reflect the environment image you choose here instead of the bare sky. A physical sky is a smooth gradient, so a window reflecting it reads as flat grey; a photographed environment gives the glazing something to show. Only glass and metal are affected, because their look is reflection and almost nothing else, so what lights the building does not change.', value: !!S.env.skyReflect, onChange: (v) => { S.env.skyReflect = v; viewer.applyEnv(); refresh(); persistSoon(); } });
     if (S.env.skyReflect) {
       const rl = h('div', { class: 'chips' });
@@ -1142,8 +1151,8 @@ function paneLight(p) {
   let s = section(p, 'Shadows');
   toggle(s, { label: 'Sun shadows', value: S.sun.shadows, onChange: (v) => { S.sun.shadows = v; sunChanged(); } });
   const maxT = viewer.renderer.capabilities.maxTextureSize;
-  slider(s, { label: 'Softer with distance', hint: 'Shadow edges sharp where they meet what casts them and softer further away, as the sun really gives (100%). Higher exaggerates it, 0% turns it off. On High quality only, as it costs some speed.', min: 0, max: 6, step: 0.05, value: S.sun.penumbra ?? 2, def: 2, fmt: fmt.pct, onInput: (v) => { S.sun.penumbra = v; viewer.applyPenumbra(); }, onChange: () => persistSoon() });
-  select(s, { label: 'Shadow map', value: String(S.sun.shadowRes), options: [['2048', '2048 px'], ['4096', '4096 px'], ...(maxT >= 8192 ? [['8192', '8192 px']] : [])], onChange: (v) => { S.sun.shadowRes = +v; viewer.applyQuality(); } });
+  slider(s, { label: 'Softer with distance', hint: 'Shadow edges sharp where they meet what casts them and softer further away, as the sun really gives (100%). Higher exaggerates it, 0% turns it off. On High quality only, as it costs some speed.', min: 0, max: 6, step: 0.05, value: S.sun.penumbra ?? 2, def: 2, fmt: fmt.pct, onInput: (v) => { S.sun.penumbra = v; if (v > 0) leaveLiteStill(); viewer.applyPenumbra(); }, onChange: () => persistSoon() });
+  select(s, { label: 'Shadow map', value: String(S.sun.shadowRes), options: [['2048', '2048 px'], ['4096', '4096 px'], ...(maxT >= 8192 ? [['8192', '8192 px']] : [])], onChange: (v) => { S.sun.shadowRes = +v; if (+v > 4096) leaveLiteStill(); viewer.applyQuality(); } });
 
   s = section(p, 'Exposure');
   select(s, { label: 'Tone mapping', value: S.tone.map, options: Object.keys(TONEMAPS).map((k) => [k, k === 'AgX' ? 'AgX (filmic)' : k]), onChange: (v) => { S.tone.map = v; viewer.applyTone(); } });
@@ -1276,10 +1285,10 @@ function paneEffects(p) {
   slider(s, { label: 'Strength', min: 0, max: 1.5, step: 0.01, value: F.aoIntensity, def: DEF.fx.aoIntensity, fmt: fmt.pct, onInput: (v) => { F.aoIntensity = v; fx(); } });
   slider(s, { label: 'Indoors', min: 0, max: 1, step: 0.01, value: F.aoInterior ?? 0.45, def: DEF.fx.aoInterior, fmt: fmt.pct, hint: 'How much of the strength is kept while the camera is inside the building. Rooms have little direct light to hide the shading, so less looks more natural.', onInput: (v) => { F.aoInterior = v; fx(); } });
   s = section(p, 'Reflections', { note: S.cam.quality === 'high' ? 'screen space' : 'needs High quality' });
-  toggle(s, { label: 'Enabled', hint: 'Reflects the room in its own floors. Only surfaces lying flat are reflected, and only what is on screen: the renderer keeps no record of which materials are polished, so a floor is the one surface this can be sure about, and a reflection of something off the edge of the view has nothing to draw from and fades out. Curved and upright surfaces keep the environment reflection they already have. High quality only.', value: F.ssr !== false, onChange: (v) => { F.ssr = v; fx(); refresh(); } });
+  toggle(s, { label: 'Enabled', hint: 'Reflects the room in its own floors. Only surfaces lying flat are reflected, and only what is on screen: the renderer keeps no record of which materials are polished, so a floor is the one surface this can be sure about, and a reflection of something off the edge of the view has nothing to draw from and fades out. Curved and upright surfaces keep the environment reflection they already have. High quality only.', value: F.ssr !== false, onChange: (v) => { F.ssr = v; if (v) leaveLiteStill(); fx(); refresh(); } });
   slider(s, { label: 'Strength', min: 0, max: 1, step: 0.01, value: F.ssrStrength ?? DEF.fx.ssrStrength, def: DEF.fx.ssrStrength, fmt: fmt.pct, hint: 'How polished the floors read. The angle still governs: a reflection is strongest looking along a floor and barely there looking straight down at it, as it is in life.', onInput: (v) => { F.ssrStrength = v; fx(); } });
   s = section(p, 'Bounced light', { note: S.cam.quality === 'high' ? 'screen space' : 'needs High quality' });
-  toggle(s, { label: 'Enabled', hint: 'Light that has bounced off one surface on to another: a sunlit patch of floor lifting the wall above it, a red wall warming the boards beside it, green thrown up under a soffit from a lawn. This adds light rather than only tinting, so it lifts shade the way bounced light really does - which is most of what makes a room read as lit rather than painted. Each point gathers the half-dome above it and keeps track of what is blocking what, so light does not cross a wall. Gathered from what is on screen, so a window behind you contributes nothing, though the patch of floor it lights usually does; a room with no window of its own needs the baked daylight instead. Runs on the still frame, High quality only.', value: F.bleed !== false, onChange: (v) => { F.bleed = v; fx(); refresh(); } });
+  toggle(s, { label: 'Enabled', hint: 'Light that has bounced off one surface on to another: a sunlit patch of floor lifting the wall above it, a red wall warming the boards beside it, green thrown up under a soffit from a lawn. This adds light rather than only tinting, so it lifts shade the way bounced light really does - which is most of what makes a room read as lit rather than painted. Each point gathers the half-dome above it and keeps track of what is blocking what, so light does not cross a wall. Gathered from what is on screen, so a window behind you contributes nothing, though the patch of floor it lights usually does; a room with no window of its own needs the baked daylight instead. Runs on the still frame, High quality only.', value: F.bleed !== false, onChange: (v) => { F.bleed = v; if (v) leaveLiteStill(); fx(); refresh(); } });
   slider(s, { label: 'Strength', min: 0, max: 2, step: 0.01, value: F.bleedStrength ?? DEF.fx.bleedStrength, def: DEF.fx.bleedStrength, fmt: fmt.pct, hint: 'How much of the gathered light is added back. The surface keeps its own colour and brightness either way - this sets how far bounced light lifts what is in shade. Past about 150% shadows start to go flat and milky, which is the look of too much bounce.', onInput: (v) => { F.bleedStrength = v; fx(); } });
   s = section(p, 'Bloom');
   toggle(s, { label: 'Enabled', value: F.bloom, onChange: (v) => { F.bloom = v; fx(); } });
@@ -1287,11 +1296,11 @@ function paneEffects(p) {
   slider(s, { label: 'Radius', min: 0, max: 1, step: 0.01, value: F.bloomRadius, def: DEF.fx.bloomRadius, fmt: fmt.n(2), onInput: (v) => { F.bloomRadius = v; fx(); } });
   slider(s, { label: 'Threshold', min: 0, max: 6, step: 0.05, value: F.bloomThreshold, def: DEF.fx.bloomThreshold, fmt: fmt.n(2), onInput: (v) => { F.bloomThreshold = v; fx(); } });
   s = section(p, 'Light shafts', { open: F.shafts });
-  toggle(s, { label: 'Enabled', hint: 'Sunlight seen in the air as beams, through windows, skylights and openings, sharp where it comes in and softer further on. Costs some speed; on High and Balanced quality.', value: !!F.shafts, onChange: (v) => { F.shafts = v; fx(); } });
+  toggle(s, { label: 'Enabled', hint: 'Sunlight seen in the air as beams, through windows, skylights and openings, sharp where it comes in and softer further on. Costs some speed; on High and Balanced quality.', value: !!F.shafts, onChange: (v) => { F.shafts = v; if (v) leaveLiteStill(); fx(); } });
   slider(s, { label: 'Strength', min: 0, max: 3, step: 0.01, value: F.shaftStrength ?? 1.6, def: DEF.fx.shaftStrength, fmt: fmt.pct, hint: 'How bright the beams are.', onInput: (v) => { F.shaftStrength = v; fx(); } });
   slider(s, { label: 'Dust in the air', min: 0, max: 1, step: 0.01, value: F.shaftDust ?? 0.4, def: DEF.fx.shaftDust, fmt: fmt.pct, hint: 'How much dust or haze catches the light: more makes the beams denser and shorter-reaching.', onInput: (v) => { F.shaftDust = v; fx(); } });
   s = section(p, 'Depth of field', { open: F.dof });
-  toggle(s, { label: 'Enabled', value: F.dof, onChange: (v) => { F.dof = v; fx(); } });
+  toggle(s, { label: 'Enabled', value: F.dof, onChange: (v) => { F.dof = v; if (v) leaveLiteStill(); fx(); } });
   slider(s, { label: 'Focus distance', min: 0.3, max: 80, step: 0.1, value: F.focus, def: DEF.fx.focus, fmt: fmt.m, onInput: (v) => { F.focus = v; fx(); } });
   slider(s, { label: 'Foreground blur', hint: 'How soft things in front of the focus distance become.', min: 0, max: 1, step: 0.01, value: F.dofNear ?? 0.4, def: DEF.fx.dofNear, fmt: fmt.pct, onInput: (v) => { F.dofNear = v; fx(); } });
   slider(s, { label: 'Background blur', hint: 'How soft things behind the focus distance become, more the further away they are.', min: 0, max: 1, step: 0.01, value: F.dofFar ?? 0.5, def: DEF.fx.dofFar, fmt: fmt.pct, onInput: (v) => { F.dofFar = v; fx(); } });
@@ -1392,7 +1401,7 @@ function paneEffects(p) {
   segmented(s, { label: 'View', value: S.cam.projection || 'perspective', options: [['perspective', 'Perspective'], ['ortho', 'Orthographic']],
     hint: 'Perspective is what an eye or a camera sees: parallel lines converge and nearer things look bigger. Orthographic has no vanishing point, so a wall square to the camera is drawn at one scale all the way across and can be measured off the screen \u2014 the way an elevation or a plan is drawn.',
     onChange: (v) => { S.cam.projection = v; viewer.setProjection(v); persistSoon(); } });
-  toggle(s, { label: 'Refine when still', hint: 'Once you stop moving, the view is drawn over and over with the sampling shifted a little each time and the results averaged, the way an offline renderer builds an image out of many samples. Edges, reflections and shading settle over about a second, and it costs nothing while you are moving, because it only runs when nothing is. Turn it off if you would rather the picture never changed after you let go.', value: F.refine !== false, onChange: (v) => { F.refine = v; fx(); } });
+  toggle(s, { label: 'Refine when still', hint: 'Once you stop moving, the view is drawn over and over with the sampling shifted a little each time and the results averaged, the way an offline renderer builds an image out of many samples. Edges, reflections and shading settle over about a second, and it costs nothing while you are moving, because it only runs when nothing is. Turn it off if you would rather the picture never changed after you let go.', value: F.refine !== false, onChange: (v) => { F.refine = v; if (v) leaveLiteStill(); fx(); } });
   button(row(s), { label: 'Frame model', ic: 'home', onClick: () => viewer.fitView() });
 }
 
@@ -2803,7 +2812,7 @@ function updatePerf() {
   const rows = [
     ['GPU', gpuName.replace(/^ANGLE \(|\)$/g, '')],
     ['Render size', `${Math.round(viewer.width * pr)} × ${Math.round(viewer.height * pr)} px (${pr.toFixed(2)}×)`],
-    ['While moving', (viewer.isPhone ? viewer.holdEffects : (viewer.holdEffects || S.cam.quality === 'high'))
+    ['While moving', viewer.holdEffects
       ? `${Math.round((viewer.dyn?.scale ?? 1) * 100)}% resolution, every effect kept on`
       : `${Math.round((viewer.dyn?.scale ?? 1) * 100)}% resolution, no AO / bloom / SMAA`],
     ['Draw calls', st.calls != null ? `${st.calls} last frame (${st.mode})` : '—'],
