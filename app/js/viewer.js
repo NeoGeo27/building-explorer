@@ -833,13 +833,6 @@ class ReflectBuffer {
     });
     const vis = this.vis; vis.clear();
     for (let i = 0; i < this.was.length; i += 2) if (this.was[i + 1]) vis.add(this.was[i]);
-    const swapped = [];
-    for (const e of this.list) {
-      if (!vis.has(e.o)) continue;
-      e.o.visible = true;
-      swapped.push(e.o, e.o.material);
-      e.o.material = this.matFor(e.mirror, e.side);
-    }
     // The clear colour is the renderer's, not ours: put back whatever the main render was using, or the next
     // frame clears to flat-normal blue. Same for the sky - drawing it here only costs fill, since the pass
     // ignores every pixel at sky depth anyway.
@@ -849,6 +842,29 @@ class ReflectBuffer {
     r.setRenderTarget(this.rt);
     r.setClearColor(this.clearCol, 0);
     r.clear(true, true, false);
+    // Opaque things in front of a mirror — the avatar especially — must win the depth test here.
+    // Otherwise the floor's reflection is written on the pixels the body covers, and the composite
+    // paints that reflection over the figure. Colour is left at the clear value (not a mirror).
+    const depthMat = this.depthMat || (this.depthMat = new THREE.MeshDepthMaterial({ colorWrite: false }));
+    const occluded = [];
+    for (const o of vis) {
+      if (!o.isMesh || !o.geometry) continue;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      if (mats.some((m) => !m || m.depthWrite === false)) continue;
+      if (mats.some((m) => m.transmission > 0 || m.userData?.glass || m.userData?.fastGlass || (m.transparent && m.opacity < 0.95 && !(m.alphaTest > 0)))) continue;
+      o.visible = true;
+      occluded.push(o, o.material);
+      o.material = depthMat;
+    }
+    if (occluded.length) r.render(v.scene, v.camera);
+    for (let i = 0; i < occluded.length; i += 2) { occluded[i].material = occluded[i + 1]; occluded[i].visible = false; }
+    const swapped = [];
+    for (const e of this.list) {
+      if (!vis.has(e.o)) continue;
+      e.o.visible = true;
+      swapped.push(e.o, e.o.material);
+      e.o.material = this.matFor(e.mirror, e.side);
+    }
     r.render(v.scene, v.camera);
     r.autoClear = auto;
     v.scene.background = bg;
@@ -857,7 +873,7 @@ class ReflectBuffer {
     for (let i = 0; i < this.was.length; i += 2) this.was[i].visible = this.was[i + 1];
     r.setRenderTarget(prev);
   }
-  dispose() { this.rt.dispose(); for (const m of this.mats.values()) m.dispose(); this.mats.clear(); }
+  dispose() { this.rt.dispose(); this.depthMat?.dispose(); for (const m of this.mats.values()) m.dispose(); this.mats.clear(); }
 }
 
 class ScenePass extends Pass {
