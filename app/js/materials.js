@@ -488,7 +488,7 @@ const BLACK = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); BLACK
 // mirror…: the planar reflection the viewer draws for puddles (its picture, the matrix that finds a world point in
 // it, the height of its plane, and whether there is one this frame). mirrorSeen: the meshes with mirroring
 // puddles drawn last frame. rain: 1 while it rains (rings on the puddles).
-export const SHARED = { envLight: { value: 1 }, day: { value: new THREE.Vector4(1, 1, 1, 0) }, snow: { value: new THREE.Vector4(0, 0, 0, 0) }, snowRoof: { value: null }, snowRect: { value: new THREE.Vector4(0, 0, 1, 1) }, snowOn: false, shadowRange: { value: 100 }, time: { value: 0 }, waterSeen: false,
+export const SHARED = { envLight: { value: 1 }, inside: { value: 0 }, day: { value: new THREE.Vector4(1, 1, 1, 0) }, snow: { value: new THREE.Vector4(0, 0, 0, 0) }, snowRoof: { value: null }, snowRect: { value: new THREE.Vector4(0, 0, 1, 1) }, snowOn: false, shadowRange: { value: 100 }, time: { value: 0 }, waterSeen: false,
   mirror: { value: BLACK }, mirrorMat: { value: new THREE.Matrix4() }, mirrorInfo: { value: new THREE.Vector4(0, 0, 0, 0) },
   mirrorBlank: BLACK, mirrorSeen: new Set(), inMirror: false, rain: { value: 0 } };
 
@@ -603,6 +603,7 @@ function exFragment(fs, F) {
   let s = fs.replace('#include <common>', `#include <common>
 uniform float exReflect;
 uniform float exEnvLight;
+uniform float exInside;
 uniform vec4 exDay;
 varying float vSky;
 ${F.wet ? WET_PARS : ''}
@@ -785,9 +786,8 @@ ${F.shine ? `	{
   s = s.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 // An HDRI does two jobs at once: it is the picture a surface mirrors, and it is the light falling on the
 // scene. Indoors the second is usually wrong - the room is lit by an outdoor sky that the walls would in
-// truth have blocked - while the first is still wanted, because the window and the floor should reflect
-// something. These are the same number in three.js, so the light half is scaled here, after the reflection
-// has been taken, leaving the mirrored picture untouched.
+// truth have blocked. The light half is scaled here. Floors and benchtops also drop the outdoor sun from
+// the mirrored picture; walls and glass face sideways and keep it. The room's own reflection is a separate pass.
 #if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )
 	iblIrradiance *= exEnvLight;
 #endif
@@ -796,10 +796,19 @@ ${F.shine ? `	{
 	#ifdef USE_CLEARCOAT
 	clearcoatRadiance *= exReflect;
 	#endif
+	{
+		float exUp = smoothstep( 0.55, 0.92, dot( geometryNormal, viewMatrix[1].xyz ) );
+		radiance *= 1.0 - exInside * exUp;
+		#ifdef USE_CLEARCOAT
+		clearcoatRadiance *= 1.0 - exInside * exUp;
+		#endif
+	}
 #endif
 #if defined( EX_SSS ) && defined( USE_ENVMAP ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
 	reflectedLight.indirectDiffuse += getIBLIrradiance( - geometryNormal ) * RECIPROCAL_PI * material.diffuseColor * exSSSColor * exSSSParams.z * 0.5;
-#endif`);
+#endif`)
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+	reflectedLight.directSpecular *= 1.0 - exInside * smoothstep( 0.55, 0.92, dot( geometryNormal, viewMatrix[1].xyz ) );`);
   if (F.sss) {
     s = s.replace('#include <lights_physical_pars_fragment>', chunkCache.pars)
       .replace('#include <lights_fragment_begin>', chunkCache.begin);
@@ -917,6 +926,7 @@ export function patchEx(m) {
       sh.uniforms.exShadowRange = SHARED.shadowRange; sh.uniforms.exTime = SHARED.time;
       sh.uniforms.exMirror = SHARED.mirror; sh.uniforms.exMirrorMat = SHARED.mirrorMat; sh.uniforms.exMirrorInfo = SHARED.mirrorInfo; sh.uniforms.exRain = SHARED.rain;
       sh.uniforms.exEnvLight = SHARED.envLight;
+      sh.uniforms.exInside = SHARED.inside;
       sh.uniforms.exDay = SHARED.day;
       sh.fragmentShader = exFragment(sh.fragmentShader, u.F);
       // The baked daylight rides in a vertex attribute. Where nothing has been baked the attribute is

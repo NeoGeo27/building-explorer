@@ -1376,6 +1376,7 @@ export class Viewer extends EventTarget {
     else if (this.envDirty) this.requestRender(2);
     this.lens.uniforms.time.value = this.elapsed;
     SHARED.time.value = this.elapsed;
+    SHARED.inside.value = this.insideK || 0;
     this.stars.position.copy(this.camera.position);
     if (this.moonDisc.visible) { this.moonDisc.position.copy(this.camera.position).addScaledVector(this.moonDir, 2800); this.moonDisc.scale.setScalar(2800 * 0.085); }
     if (this.lights.length) this.cullLights();
