@@ -465,6 +465,16 @@ function copyLegacy(m, src) {
 // surfaces fill with black specks. Where the direction is missing, brush along the world's horizontal instead.
 {
   const C = THREE.ShaderChunk, from = 'material.anisotropyB = tbn[ 1 ] * anisotropyV.x - tbn[ 0 ] * anisotropyV.y;';
+  // Window daylight is a rectangular light the size of the opening. Its reflection on a benchtop was the
+  // same width as the light itself, so on anything but a mirror it dissolved into the diffuse glow. The
+  // lookup is tightened with roughness, and a polished surface is given more of that reflection back.
+  const winFrom = 'vec2 uv = LTC_Uv( normal, viewDir, roughness );';
+  const winSpec = 'reflectedLight.directSpecular += lightColor * fresnel * LTC_Evaluate( normal, viewDir, position, mInv, rectCoords );';
+  if (C.lights_physical_pars_fragment.includes(winFrom) && !C.lights_physical_pars_fragment.includes('exWinR')) {
+    C.lights_physical_pars_fragment = C.lights_physical_pars_fragment
+      .replace(winFrom, 'float exWinR = max( 0.045, roughness * roughness );\n\t\tvec2 uv = LTC_Uv( normal, viewDir, exWinR );')
+      .replace(winSpec, 'reflectedLight.directSpecular += lightColor * fresnel * LTC_Evaluate( normal, viewDir, position, mInv, rectCoords ) * ( 1.0 + 4.0 * pow( 1.0 - roughness, 2.0 ) );');
+  }
   if (C.lights_physical_fragment.includes(from) && !C.lights_physical_fragment.includes('exAnisoSafe')) {
     C.lights_physical_fragment = C.lights_physical_fragment.replace(from, `${from}
 	// exAnisoSafe
