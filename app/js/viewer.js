@@ -842,13 +842,23 @@ class ReflectBuffer {
     r.setRenderTarget(this.rt);
     r.setClearColor(this.clearCol, 0);
     r.clear(true, true, false);
-    // Opaque things in front of a mirror — the avatar especially — must win the depth test here.
-    // Otherwise the floor's reflection is written on the pixels the body covers, and the composite
-    // paints that reflection over the figure. Colour is left at the clear value (not a mirror).
+    // The avatar (and other figures that are not part of the building) must win the depth test here,
+    // or the floor's reflection is painted over them. The mirrors themselves are not drawn in this pass:
+    // a second draw of the floor at a slightly different depth is what made it flicker, and drawing the
+    // whole building again is the cost this avoids.
+    const mirrors = this.mirrorSet || (this.mirrorSet = new Set());
+    mirrors.clear();
+    for (const e of this.list) mirrors.add(e.o);
+    const model = v.model;
     const depthMat = this.depthMat || (this.depthMat = new THREE.MeshDepthMaterial({ colorWrite: false }));
     const occluded = [];
     for (const o of vis) {
-      if (!o.isMesh || !o.geometry) continue;
+      if (!o.isMesh || !o.geometry || mirrors.has(o)) continue;
+      if (model && !o.isSkinnedMesh) {
+        let under = false;
+        for (let p = o.parent; p; p = p.parent) if (p === model) { under = true; break; }
+        if (under) continue;
+      }
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       if (mats.some((m) => !m || m.depthWrite === false)) continue;
       if (mats.some((m) => m.transmission > 0 || m.userData?.glass || m.userData?.fastGlass || (m.transparent && m.opacity < 0.95 && !(m.alphaTest > 0)))) continue;
