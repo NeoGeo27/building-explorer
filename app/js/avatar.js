@@ -227,7 +227,15 @@ export class AngelWings {
       src.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = true; o.receiveShadow = true; o.userData.noAO = true; o.frustumCulled = false;
-        o.material.userData.noEdit = true; o.material.side = THREE.DoubleSide;
+        for (const m of [].concat(o.material)) {
+          m.userData.noEdit = true;
+          m.side = THREE.DoubleSide;
+          // The feather map's alpha is only the silhouette. Blend it and the wing looks like glass.
+          m.transparent = false; m.opacity = 1; m.depthWrite = true; m.blending = THREE.NormalBlending;
+          m.alphaTest = Math.max(m.alphaTest || 0, 0.5);
+          if (m.map) { m.map.premultiplyAlpha = false; m.map.needsUpdate = true; }
+          m.needsUpdate = true;
+        }
       });
       pivot.add(src);
       this.group.add(pivot); this.pivots.push(pivot);
