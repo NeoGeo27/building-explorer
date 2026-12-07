@@ -787,7 +787,8 @@ ${F.shine ? `	{
 // An HDRI does two jobs at once: it is the picture a surface mirrors, and it is the light falling on the
 // scene. Indoors the second is usually wrong - the room is lit by an outdoor sky that the walls would in
 // truth have blocked. The light half is scaled here. Floors and benchtops also drop the outdoor sun from
-// the mirrored picture; walls and glass face sideways and keep it. The room's own reflection is a separate pass.
+// the mirrored picture; walls and glass face sideways and keep it. Sunlight that actually
+// reaches the surface, through a window, still glints. The room's own reflection is a separate pass.
 #if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )
 	iblIrradiance *= exEnvLight;
 #endif
@@ -806,9 +807,7 @@ ${F.shine ? `	{
 #endif
 #if defined( EX_SSS ) && defined( USE_ENVMAP ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
 	reflectedLight.indirectDiffuse += getIBLIrradiance( - geometryNormal ) * RECIPROCAL_PI * material.diffuseColor * exSSSColor * exSSSParams.z * 0.5;
-#endif`)
-    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-	reflectedLight.directSpecular *= 1.0 - exInside * smoothstep( 0.55, 0.92, dot( geometryNormal, viewMatrix[1].xyz ) );`);
+#endif`);
   if (F.sss) {
     s = s.replace('#include <lights_physical_pars_fragment>', chunkCache.pars)
       .replace('#include <lights_fragment_begin>', chunkCache.begin);
